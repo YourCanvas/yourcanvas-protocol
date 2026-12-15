@@ -1,0 +1,261 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://yourcanvas.ai/schemas/assistant-engine/task.schema.json",
+  "title": "A task",
+  "description": "The one thing a person saves: what must happen, with which accounts, when, and within which limits.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "kind", "what", "accounts", "when"],
+  "properties": {
+    "name": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^\\S(.*\\S)?$", "description": "How the person names the task on the command line." },
+    "kind": { "enum": ["fixed run", "one question", "agent run"], "description": "\"fixed run\": the engine runs the steps and hands over what they gave, with no AI but a list step's ai. \"one question\": the engine runs the steps, then the person's assistant answers the prompt over what they gave in one turn, with no tools. \"agent run\": the person's assistant works on the prompt with the tools, step by step, within the limits." },
+    "what": { "type": "object", "description": "A fixed run: its steps. One question: its steps and the prompt over what they gave. An agent run: the prompt and its role. A task names no harness: it runs on the person's default assistant." },
+    "accounts": {
+      "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 },
+      "description": "The ids of the connection engine's accounts a run may use; its token is scoped to these."
+    },
+    "when": {
+      "description": "\"by hand\", or a schedule: { \"rrule\": \"<RRULE>\", \"timeZone\": \"<IANA time zone>\" }",
+      "oneOf": [
+        { "const": "by hand" },
+        {
+          "type": "object", "additionalProperties": false, "required": ["rrule", "timeZone"],
+          "properties": { "rrule": { "type": "string", "minLength": 1 }, "timeZone": { "type": "string", "minLength": 1 } }
+        }
+      ]
+    },
+    "check": { "$ref": "#/definitions/check" },
+    "limits": {
+      "type": "object", "additionalProperties": false, "default": {},
+      "properties": {
+        "turns": { "type": "integer", "minimum": 1, "default": 30 },
+        "seconds": { "type": "integer", "minimum": 1, "maximum": 86400, "default": 600, "description": "24 hours at most: the connection engine issues a run's token for no longer" },
+        "harnessRunsPerDay": {
+          "description": "a whole number of at least 1, or \"off\"",
+          "oneOf": [{ "type": "integer", "minimum": 1 }, { "const": "off" }], "default": 100
+        }
+      }
+    },
+    "on": { "type": "boolean", "default": true },
+    "personal": {
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "properties": { "instructions": { "type": "boolean" }, "memory": { "type": "boolean" } },
+      "description": "Whether its runs read the person's instructions and memory; one left out follows the default in Settings. Not on a fixed run."
+    },
+    "settings": {
+      "type": "object", "maxProperties": 8, "propertyNames": { "pattern": "^[a-z][a-z0-9-]{0,29}$" }, "additionalProperties": { "$ref": "#/definitions/setting" },
+      "description": "Its settings, by a short name its steps take them by: what each is and its value, which the person changes (Customise) and the assistant proposes to change. Its steps keep { \"$setting\": \"<name>\" } as a read's input value (a place's with \"field\": latitude, longitude, name, region or country), { \"$query\": [<fixed words>, { \"setting\", \"prefix\"?, \"join\"?, \"suffix\"?, \"quote\"? }...] } for words built from them (a piece left out when its setting is empty; quote takes \" \\ ( ) { } and line breaks out of each item and puts it between quotes), and in a list step's where a condition's equals, contains or in (whole, or a value of it), in the list or under its not; a condition whose setting is empty is left out, and where with it when none is left. Put in before every check and run (resolveSettings); never in the task's name. A tile's words may hold {<name>.label} (a choice's label), {<name>} (a text or a number) or {<name>.name} (a place's name, region or country), filled in each time the tile is drawn (withSettings), so they follow a change."
+    }
+  },
+  "allOf": [
+    { "if": { "required": ["kind"], "properties": { "kind": { "const": "fixed run" } } }, "then": { "properties": { "what": { "$ref": "#/definitions/fixedRun" }, "personal": { "not": {}, "description": "a fixed run reads neither instructions nor memory" } } } },
+    { "if": { "required": ["kind"], "properties": { "kind": { "const": "one question" } } }, "then": { "properties": { "what": { "$ref": "#/definitions/oneQuestion" } } } },
+    { "if": { "required": ["kind"], "properties": { "kind": { "const": "agent run" } } }, "then": { "properties": { "what": { "$ref": "#/definitions/agentRun" } } } }
+  ],
+  "definitions": {
+    "setting": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "label", "value"],
+      "description": "A setting: a text, a list of texts (of fixed options when it has them), a number (from min to max), a choice of one option, a toggle, or a place; its label and its options' words in the person's language.",
+      "properties": {
+        "kind": { "enum": ["text", "list", "number", "choice", "toggle", "place"] },
+        "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "options": {
+          "type": "array", "minItems": 1, "maxItems": 30,
+          "items": { "type": "object", "additionalProperties": false, "required": ["value", "label"], "properties": { "value": { "type": "string", "minLength": 1, "maxLength": 100 }, "label": { "type": "string", "minLength": 1, "maxLength": 60 }, "hint": { "type": "string", "minLength": 1, "maxLength": 80 } } }
+        },
+        "from": {
+          "type": "object", "additionalProperties": false, "required": ["account", "operation", "items", "value", "label"],
+          "description": "A choice's or a list's options read on one of its accounts, not written in it: items the dotted path to the list in the read's output; of each item value what it keeps, label what a person picks it by, hint a line under it.",
+          "properties": { "account": { "type": "string", "minLength": 1 }, "operation": { "type": "string", "minLength": 1 }, "input": { "type": "object" }, "items": { "type": "string", "minLength": 1 }, "value": { "type": "string", "minLength": 1 }, "label": { "type": "string", "minLength": 1 }, "hint": { "type": "string", "minLength": 1 } }
+        },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "value": { "description": "Its value: a text, a list of texts, a number, an option's value, true or false, or a place as the source places gives it ({ name, region, country, latitude, longitude })." }
+      }
+    },
+    "settingRef": {
+      "type": "object", "additionalProperties": false, "required": ["$setting"],
+      "properties": { "$setting": { "type": "string", "minLength": 1 } }
+    },
+    "operation": {
+      "type": "object", "additionalProperties": false, "required": ["account", "operation"],
+      "description": "One read of the connection engine, with its input.",
+      "properties": {
+        "account": { "type": "string", "minLength": 1 },
+        "operation": { "type": "string", "minLength": 1 },
+        "input": { "type": "object", "default": {} }
+      }
+    },
+    "step": {
+      "description": "A read or action of the connection engine, or a list step: { \"id\", \"list\" }.",
+      "tsType": "ListStep | CallStep",
+      "if": { "type": "object", "required": ["list"] }, "then": { "$ref": "#/definitions/listStep" }, "else": { "$ref": "#/definitions/callStep" }
+    },
+    "listStep": {
+      "type": "object", "additionalProperties": false, "required": ["id", "list"],
+      "description": "A step that works on lists earlier steps gave, with no AI and no call, always in this order: their items in one list, each tagged with where it came from; those that meet every condition of where; grouped by group, with its totals; ordered by orderBy; the first limit. Its output is { \"items\": [...] }, and { \"totals\" } beside them when it has totals and no group.",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,29}$", "description": "A short word, unique in the task, that later steps and the tile refer to: news, next." },
+        "list": {
+          "type": "object", "additionalProperties": false, "required": ["from", "limit"],
+          "properties": {
+            "from": {
+              "type": "array", "minItems": 1, "maxItems": 10,
+              "items": { "$ref": "#/definitions/listFrom" }
+            },
+            "where": { "type": "array", "minItems": 1, "maxItems": 4, "items": { "$ref": "#/definitions/condition" }, "description": "Conditions that all hold for an item it keeps." },
+            "group": {
+              "type": "object", "additionalProperties": false, "required": ["by"],
+              "description": "{ \"by\": \"<field>\", \"per\"?: \"day\" }: one item per value of the field (per day of a time, in the task's time zone, as YYYY-MM-DD), { \"key\", <each total> }, in the order they first come.",
+              "properties": { "by": { "type": "string", "minLength": 1 }, "per": { "const": "day" } }
+            },
+            "totals": {
+              "type": "object", "minProperties": 1, "maxProperties": 10, "propertyNames": { "pattern": "^[a-z][A-Za-z0-9]{0,29}$" },
+              "additionalProperties": { "$ref": "#/definitions/total" },
+              "description": "{ \"<name>\": { \"sum\" | \"average\" | \"min\" | \"max\": \"<field>\" } or { \"count\": true } }: per group, or without group over all the items it keeps, as { \"items\", \"totals\" }."
+            },
+            "orderBy": { "$ref": "#/definitions/eachFrom/properties/orderBy" },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 50 },
+            "ai": { "$ref": "#/definitions/ai" }
+          }
+        }
+      }
+    },
+    "ai": {
+      "type": "object", "additionalProperties": false, "required": ["id", "prompt", "gives"],
+      "description": "The one AI step of a fixed run, on a list step without group: the assistant gives each item it has not seen (by id, or a watch field changed) a value, kept, as \"ai\". Nothing new uses no AI.",
+      "properties": {
+        "id": { "type": "string" }, "watch": { "type": "array", "maxItems": 5, "items": { "type": "string" } }, "prompt": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "gives": { "type": "object", "description": "{ \"text\": <most characters, 1 to 1000> }, { \"label\": [2 to 12 words] }, both at once { \"label\": [...], \"text\": <most characters> } (each item's ai is then { \"label\", \"text\" }), or { \"number\": [least, most] }" },
+        "most": { "type": "integer", "minimum": 1, "maximum": 50, "default": 20 }
+      }
+    },
+    "total": {
+      "type": "object", "minProperties": 1, "maxProperties": 1, "additionalProperties": false,
+      "description": "one of { \"sum\": \"<field>\" }, { \"average\": \"<field>\" }, { \"min\": \"<field>\" }, { \"max\": \"<field>\" } (of numbers; min and max of times too) or { \"count\": true }",
+      "properties": {
+        "sum": { "type": "string", "minLength": 1 }, "average": { "type": "string", "minLength": 1 },
+        "min": { "type": "string", "minLength": 1 }, "max": { "type": "string", "minLength": 1 }, "count": { "const": true }
+      }
+    },
+    "listFrom": {
+      "type": "object", "additionalProperties": false, "required": ["$from", "items"],
+      "description": "{ \"$from\": \"<an earlier step's id>\", \"items\": \"<dotted path to its list>\", \"tag\"?: { \"<field>\": \"<words>\" }, \"carry\"?: [\"<field of an outer item>\"] }",
+      "properties": {
+        "$from": { "type": "string", "minLength": 1, "description": "The earlier step whose output holds the list." },
+        "items": { "type": "string", "minLength": 1, "description": "Where the list is, as a dotted path; a part that is a list goes into each of its items: years.holidays.regions is every region of every holiday of every year." },
+        "tag": { "type": "object", "minProperties": 1, "maxProperties": 1, "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9_]{0,29}$" }, "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 30 }, "description": "{ \"<field>\": \"<words>\" }: each item of this list gets this field with these words, to say where it came from, such as { \"source\": \"FD\" }." },
+        "carry": { "type": "array", "minItems": 1, "maxItems": 5, "uniqueItems": true, "items": { "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "object", "additionalProperties": false, "required": ["field", "as"], "properties": { "field": { "type": "string", "minLength": 1 }, "as": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,29}$" } } }] }, "description": "Fields of the outer items that each item takes, the nearest first; an item's own field wins. { \"field\", \"as\" } keeps it under a new name." }
+      }
+    },
+    "condition": {
+      "description": "A test: \"field\", a dotted path in the item, and exactly one of equals, in, above, below, contains, matches, after or before \"now\" (days moves it), day or weekday; or exactly one of all, any or not, of conditions. At most 3 levels and 12 tests in one rule. A time is judged when the task runs, a day in the task's time zone.",
+      "type": "object", "minProperties": 1, "maxProperties": 3, "additionalProperties": false,
+      "properties": {
+        "field": { "type": "string", "minLength": 1 },
+        "equals": {},
+        "in": { "anyOf": [{ "type": "array", "minItems": 1, "maxItems": 20 }, { "$ref": "#/definitions/settingRef" }], "tsType": "unknown[] | SettingRef" },
+        "above": { "type": "number" }, "below": { "type": "number" },
+        "contains": {
+          "anyOf": [
+            { "type": "string", "minLength": 1, "maxLength": 200 },
+            { "type": "array", "minItems": 1, "maxItems": 20, "items": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 200 }, { "$ref": "#/definitions/settingRef" }] } },
+            { "$ref": "#/definitions/settingRef" }
+          ],
+          "description": "A text (any case), or a list of them: any of them."
+        },
+        "matches": { "type": "string", "minLength": 1, "maxLength": 200, "description": "A pattern: characters, ., classes [a-z], \\d \\w \\s \\b, ^ $, groups, |, * + ? {n,m}; no backreference or lookaround. Case counts unless flags is \"i\"." },
+        "flags": { "const": "i" },
+        "after": { "const": "now" }, "before": { "const": "now" },
+        "days": { "anyOf": [{ "type": "number", "minimum": -366, "maximum": 366 }, { "$ref": "#/definitions/settingRef" }], "tsType": "number | SettingRef", "description": "Moves now by this many days for after or before; negative for the past. Or a number setting." },
+        "day": { "enum": ["today", "tomorrow"] },
+        "weekday": { "type": "array", "minItems": 1, "maxItems": 7, "uniqueItems": true, "tsType": "Array<\"mon\" | \"tue\" | \"wed\" | \"thu\" | \"fri\" | \"sat\" | \"sun\">", "items": { "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] } },
+        "all": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/condition" } },
+        "any": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/condition" } },
+        "not": { "$ref": "#/definitions/condition" }
+      }
+    },
+    "callStep": {
+      "type": "object", "additionalProperties": false, "required": ["id", "account", "operation"],
+      "description": "One read or action of the connection engine, with its input. An action waits for the person's approval each time it runs, unless it is on Without asking.",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,29}$", "description": "A short word, unique in the task, that later steps refer to: inbox, posts." },
+        "account": { "type": "string", "minLength": 1 },
+        "operation": { "type": "string", "minLength": 1 },
+        "input": {
+          "type": "object", "default": {},
+          "description": "The operation's input. A value anywhere in it may be, whole, a reference: { \"$from\": \"<an earlier step's id>\", \"path\": \"<dotted path in its output>\" }, or inside each { \"$item\": \"<dotted path in the item>\" }. Dotted paths only: no index, no expression."
+        },
+        "each": { "$ref": "#/definitions/each" }
+      }
+    },
+    "each": {
+      "description": "{ \"$from\": \"<an earlier step's id>\", \"items\": \"<dotted path to a list in its output>\", \"limit\": <1 to 10>, \"where\"?, \"orderBy\"? }, or { \"$setting\": \"<a list setting's name>\", \"limit\": <1 to 10> } with { \"$item\": \"value\" } in the input. Runs the step once per item: of the list, those that meet where, ordered by orderBy, the first limit; of the setting, its first limit texts (its max at most limit). Its output is a list of { item, output }, item the item's id (else its place) or the text; one that cannot run is skipped and named. Only a list step takes it: items \"output.<path>\", or \"output\" for each whole, carry [\"item\"].",
+      "tsType": "EachFrom | EachSetting",
+      "if": { "type": "object", "required": ["$setting"] }, "then": { "$ref": "#/definitions/eachSetting" }, "else": { "$ref": "#/definitions/eachFrom" }
+    },
+    "eachFrom": {
+      "type": "object", "additionalProperties": false, "required": ["$from", "items", "limit"],
+      "description": "Once per item of an earlier step's list.",
+      "properties": {
+        "$from": { "type": "string", "minLength": 1, "description": "The earlier step whose output holds the list." },
+        "items": { "type": "string", "minLength": 1, "description": "Where the list is in that step's output, as a dotted path: items, data.posts." },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "where": { "$ref": "#/definitions/where" },
+        "orderBy": {
+          "type": "object", "additionalProperties": false, "required": ["field", "dir"], "description": "{ \"field\": \"<dotted path in the item>\", \"dir\": \"asc\" or \"desc\" }",
+          "properties": { "field": { "type": "string", "minLength": 1 }, "dir": { "enum": ["asc", "desc"] } }
+        }
+      }
+    },
+    "eachSetting": {
+      "type": "object", "additionalProperties": false, "required": ["$setting", "limit"],
+      "description": "Once per text of a list setting.",
+      "properties": {
+        "$setting": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,29}$" },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 10 }
+      }
+    },
+    "steps": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "$ref": "#/definitions/step" } },
+    "where": {
+      "description": "{ \"field\": \"<field>\", and one of \"equals\", \"contains\", \"above\" or \"below\" with its value }",
+      "type": "object", "required": ["field"], "minProperties": 2, "maxProperties": 2,
+      "properties": {
+        "field": { "type": "string", "minLength": 1 },
+        "equals": {}, "contains": { "type": "string" }, "above": { "type": "number" }, "below": { "type": "number" }
+      },
+      "additionalProperties": false
+    },
+    "prompt": { "type": "string", "minLength": 1 },
+    "fixedRun": {
+      "type": "object", "additionalProperties": false, "required": ["steps"],
+      "properties": { "steps": { "$ref": "#/definitions/steps" } }
+    },
+    "oneQuestion": {
+      "type": "object", "additionalProperties": false, "required": ["steps", "prompt"],
+      "properties": { "steps": { "$ref": "#/definitions/steps" }, "prompt": { "$ref": "#/definitions/prompt" } }
+    },
+    "agentRun": {
+      "type": "object", "additionalProperties": false, "required": ["prompt"],
+      "properties": {
+        "prompt": { "$ref": "#/definitions/prompt" }
+      }
+    },
+    "check": {
+      "type": "object", "additionalProperties": false, "required": ["read", "items", "id", "wake"],
+      "description": "The check beforehand: which read gives the list, where the list is, which field is the id, and what wakes the run.",
+      "allOf": [
+        { "if": { "required": ["wake"], "properties": { "wake": { "contains": { "const": "changed" } } } }, "then": { "required": ["watch"], "description": "the fields that count for \"changed\"" } },
+        { "if": { "required": ["wake"], "properties": { "wake": { "contains": { "const": "matches" } } } }, "then": { "required": ["where"], "description": "the condition for \"matches\"" } }
+      ],
+      "properties": {
+        "read": { "$ref": "#/definitions/operation", "description": "A read that gives a list; a step with the same read, input and no reference or each reuses the check's." },
+        "items": { "type": "string", "minLength": 1, "description": "Where the list is in the read's output, as a dotted path: items, data.messages." },
+        "id": { "type": "string", "minLength": 1, "description": "The field of an item that is its id, as a dotted path." },
+        "wake": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["new", "changed", "matches"] } },
+        "watch": { "description": "The fields of an item that count for \"changed\".", "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+        "where": { "$ref": "#/definitions/where" }
+      }
+    }
+  }
+}

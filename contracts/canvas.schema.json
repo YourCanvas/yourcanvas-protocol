@@ -1,0 +1,69 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://yourcanvas.ai/schemas/assistant-engine/canvas.schema.json",
+  "title": "A canvas file, format 1",
+  "description": "One canvas as a file the person saves and imports on any home (canvas.export, canvas.import): its name, what it is for, its wall, its text's colour, its widgets with their places and looks, and the tasks behind them. The sources a task reads are slots, never an account: an importing home reads each with an account of its own. Never an account's id or name, a sign-in, a key, a secret setting, a result, notes or what a check kept. At most 950,000 bytes.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["yourcanvas", "version", "canvas", "accounts", "tasks", "widgets"],
+  "properties": {
+    "yourcanvas": { "const": "canvas", "description": "What the file is: a canvas." },
+    "version": { "type": "integer", "minimum": 1, "description": "The format of this file: 1. An engine refuses a later format it does not know." },
+    "canvas": {
+      "type": "object", "additionalProperties": false, "required": ["name", "purpose", "wall", "text"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "^\\S(.*\\S)?$" },
+        "purpose": { "enum": ["personal", "business", "both", null] },
+        "wall": {
+          "description": "One of the app's photos by its id, a colour as #rrggbb, or an own photo: a JPEG, base64, which the importing home decodes and encodes again.",
+          "oneOf": [
+            { "type": "object", "additionalProperties": false, "required": ["photo"], "properties": { "photo": { "type": "string", "maxLength": 40 } } },
+            { "type": "object", "additionalProperties": false, "required": ["colour"], "properties": { "colour": { "type": "string", "pattern": "^#[0-9a-f]{6}$" } } },
+            { "type": "object", "additionalProperties": false, "required": ["own"], "properties": { "own": { "type": "string", "minLength": 4, "maxLength": 560000 } } }
+          ]
+        },
+        "text": { "type": "string", "pattern": "^#[0-9a-f]{6}$" }
+      }
+    },
+    "accounts": {
+      "type": "object", "maxProperties": 20, "propertyNames": { "pattern": "^a[0-9]{1,2}$" },
+      "description": "The slots the tasks read, by a name of the file's own (a1, a2, ...): each its source only, never an account or its settings. A source of an MCP server (mcp:) stays on its home.",
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["source"],
+        "properties": {
+          "source": { "type": "string", "pattern": "^(?!mcp:)[a-z0-9][a-z0-9:._-]{0,79}$" }
+        }
+      }
+    },
+    "tasks": {
+      "type": "array", "maxItems": 40,
+      "description": "The tasks behind the widgets, each once, as task.schema.json describes a task, its accounts and every step's account a slot; `on` is not carried: the importing home decides.",
+      "items": { "type": "object", "required": ["name", "kind", "what", "accounts", "when"], "not": { "required": ["on"] } }
+    },
+    "widgets": {
+      "type": "array", "maxItems": 40,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["id", "look", "places", "tile"],
+        "properties": {
+          "id": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Its number in this file, unique: a text widget's value from another widget names it." },
+          "look": { "type": "string", "minLength": 1, "maxLength": 30 },
+          "places": {
+            "type": "object", "additionalProperties": false, "required": ["wide", "medium", "narrow"],
+            "properties": { "wide": { "$ref": "#/definitions/place" }, "medium": { "$ref": "#/definitions/place" }, "narrow": { "$ref": "#/definitions/place" } }
+          },
+          "tile": {
+            "type": "object", "required": ["view"],
+            "description": "Its tile as tile.add takes it (widget format 5 and later), `task` the index of its task in `tasks`, or null for a text widget with no task; a read that opens an item and the action that sets one aside name a slot.",
+            "properties": { "task": { "type": ["integer", "null"], "minimum": 0 } }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "place": {
+      "type": "object", "additionalProperties": false, "required": ["x", "y", "w", "h"],
+      "properties": { "x": { "type": "integer", "minimum": 0 }, "y": { "type": "integer", "minimum": 0 }, "w": { "type": "integer", "minimum": 1 }, "h": { "type": "integer", "minimum": 1 } }
+    }
+  }
+}

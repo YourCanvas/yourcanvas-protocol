@@ -1,0 +1,35 @@
+# Addresses that are not the internet: the one list (28 November 2026), shared since 6 December 2026 (M1a). Read by
+# the connection engine (its address filter and fetcher, and its machine's firewall) and by the supervisor, which asks
+# a person's MCP servers at an address for the connection engine (src/not-internet.ts).
+#
+# One range per line, then what it is. `this-machine`: the engine's own machine (loopback, the unspecified address),
+# never reached. `elsewhere`: any other place that is not the internet; the address filter still lets a page reach an
+# address of the machine's own there (the test sites listen on one), the fetcher never.
+# An IPv4 address written in IPv6 (::ffff:a.b.c.d, ::a.b.c.d) counts as that IPv4 address.
+
+0.0.0.0/8          this-machine
+127.0.0.0/8        this-machine
+10.0.0.0/8         elsewhere
+100.64.0.0/10      elsewhere
+169.254.0.0/16     elsewhere
+172.16.0.0/12      elsewhere
+192.0.0.0/24       elsewhere
+192.0.2.0/24       elsewhere
+192.88.99.0/24     elsewhere
+192.168.0.0/16     elsewhere
+198.18.0.0/15      elsewhere
+198.51.100.0/24    elsewhere
+203.0.113.0/24     elsewhere
+224.0.0.0/3        elsewhere
+
+::/128             this-machine
+::1/128            this-machine
+# Outside global unicast (2000::/3): link-local, unique local, multicast, NAT64 (64:ff9b::) and the rest.
+::/3               elsewhere
+4000::/2           elsewhere
+8000::/1           elsewhere
+# Inside it: Teredo and IETF, documentation, 6to4, documentation again.
+2001::/23          elsewhere
+2001:db8::/32      elsewhere
+2002::/16          elsewhere
+3fff::/20          elsewhere

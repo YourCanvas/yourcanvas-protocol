@@ -1,0 +1,10 @@
+{
+  "id": "weather",
+  "name": "Weather",
+  "category": "weather",
+  "kind": "open",
+  "operationOrigins": ["https://api.met.no"],
+  "contact": "https://yourcanvas.ai",
+  "credit": { "text": "Data from MET Norway", "licence": "https://api.met.no/doc/License" },
+  "pacing": { "minIntervalMs": 1000 }
+}

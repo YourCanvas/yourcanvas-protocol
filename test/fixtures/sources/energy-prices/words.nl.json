@@ -1,0 +1,9 @@
+{
+  "name": "Energieprijzen",
+  "operations": {
+    "electricity.hours": {
+      "title": "Stroomprijzen per uur",
+      "sends": "Niets van jou: yourcanvas vraagt EnergyZero (api.energyzero.nl) om de prijzen van vandaag en morgen, en EnergyZero ziet je internetadres."
+    }
+  }
+}

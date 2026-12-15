@@ -1,0 +1,119 @@
+{
+  "id": "profile.posts",
+  "title": "List a profile's latest posts",
+  "description": "The latest posts on one profile's Posts tab, by its handle (without the @), in the order X shows them: the text, the time and the link, plus who posted it (a repost shows the original post and its author; a pinned post may come first). Ads (posts without a time) are left out. It scrolls until it has the number you asked for, or for at most half a minute.",
+  "effect": "read",
+  "input": {
+    "type": "object",
+    "properties": {
+      "handle": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_]{1,15}$"
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+      }
+    },
+    "required": [
+      "handle",
+      "limit"
+    ],
+    "additionalProperties": false
+  },
+  "output": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "handle": {
+              "type": "string",
+              "minLength": 1
+            },
+            "text": {
+              "type": "string"
+            },
+            "postedAt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "link": {
+              "type": "string",
+              "pattern": "^https://x\\.com/"
+            }
+          },
+          "required": [
+            "id",
+            "handle",
+            "text",
+            "postedAt",
+            "link"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "additionalProperties": false
+  },
+  "steps": [
+    {
+      "goto": "/{input.handle}"
+    },
+    {
+      "wait": "article[data-testid='tweet']"
+    },
+    {
+      "extract": {
+        "items": {
+          "css": "article[data-testid='tweet']",
+          "only": "article:has(a[href*='/status/'] > time)",
+          "each": {
+            "id": {
+              "css": "a[href*='/status/']:has(> time)",
+              "get": "@href",
+              "after": "/status/"
+            },
+            "handle": {
+              "css": "a[href*='/status/']:has(> time)",
+              "get": "@href",
+              "after": "/",
+              "before": "/status/"
+            },
+            "text": {
+              "css": "[data-testid='tweetText']",
+              "default": ""
+            },
+            "postedAt": {
+              "css": "time",
+              "get": "@datetime",
+              "type": "date"
+            },
+            "link": {
+              "css": "a[href*='/status/']:has(> time)",
+              "get": "@href",
+              "type": "url"
+            }
+          }
+        }
+      },
+      "as": "profile"
+    }
+  ],
+  "returns": "profile",
+  "limit": "{input.limit}",
+  "more": {
+    "scroll": "main",
+    "key": "id"
+  }
+}

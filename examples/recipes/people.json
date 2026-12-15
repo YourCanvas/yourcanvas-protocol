@@ -1,0 +1,19 @@
+{ "label": "Waiting on you", "sub": "Clients", "size": "wide",
+  "view": { "type": "col", "gap": "md", "children": [
+    { "type": "repeat", "items": { "$from": "waiting", "path": "items" }, "divide": true, "fill": true, "more": "{n} more waiting", "empty": "Nobody waits on you",
+      "item": { "type": "row", "gap": "sm", "tap": "open", "children": [
+        { "type": "avatar", "name": { "$item": "who" }, "size": "md", "tone": { "hi": { "field": "days", "above": 3 } }, "slot": "Faces", "priority": "low" },
+        { "type": "col", "gap": "none", "grow": true, "children": [
+          { "type": "text", "role": "title", "lines": 1, "value": { "$item": "who" } },
+          { "type": "text", "role": "meta", "lines": 1, "slot": "Company and subject", "parts": [{ "$item": "company" }, " · ", { "$item": "subject" }] } ] },
+        { "type": "badge", "value": { "$item": "days", "as": "number", "unit": "day" }, "tone": { "hi": { "field": "days", "above": 3 } }, "slot": "Days waiting" } ] } },
+    { "type": "ask", "slot": "Draft reply to approve", "parts": ["Send ", { "$from": "draft", "path": "to" }, " your reply about ", { "$from": "draft", "path": "about" }] } ] },
+  "sample": {
+    "waiting": { "items": [
+      { "who": "Eva Lindqvist", "company": "Nordhaven", "subject": "rollout plan", "days": 4 },
+      { "who": "Daan Verhoef", "company": "Kade Logistics", "subject": "kick-off agenda", "days": 2 },
+      { "who": "Lucía Moreno", "company": "Lumen Health", "subject": "phase 2 scope", "days": 1 },
+      { "who": "Claire Dubois", "company": "Atelier Nord", "subject": "audit report", "days": 1 },
+      { "who": "Marco Bellini", "company": "Vireo Energy", "subject": "tender inputs", "days": 0 },
+      { "who": "Sanne de Wit", "company": "Oranjebloem", "subject": "invoice question", "days": 0 } ] },
+    "draft": { "to": "Eva", "about": "the rollout plan" } } }

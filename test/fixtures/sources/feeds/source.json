@@ -1,0 +1,14 @@
+{
+  "id": "feeds",
+  "name": "Feeds",
+  "category": "news",
+  "kind": "open",
+  "settings": {
+    "type": "object",
+    "properties": { "feed": { "type": "string", "format": "address", "description": "The feed's address (RSS or Atom), as its site gives it." } },
+    "required": ["feed"],
+    "additionalProperties": false
+  },
+  "operationOrigins": ["{settings.feed}"],
+  "pacing": { "minIntervalMs": 5000, "minRefetchMs": 900000 }
+}

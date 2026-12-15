@@ -1,0 +1,18 @@
+{
+  "id": "house-prices",
+  "name": "House prices",
+  "category": "money",
+  "kind": "open",
+  "countries": ["NL"],
+  "operationOrigins": [
+    "https://datasets.cbs.nl"
+  ],
+  "credit": {
+    "text": "House prices from CBS (Statistics Netherlands)",
+    "licence": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "pacing": {
+    "minIntervalMs": 1000,
+    "minRefetchMs": 86400000
+  }
+}

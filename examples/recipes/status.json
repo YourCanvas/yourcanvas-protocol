@@ -1,0 +1,14 @@
+{ "label": "Status", "sub": "Checkout", "size": "tall",
+  "view": { "type": "col", "gap": "sm", "children": [
+    { "type": "row", "gap": "sm", "children": [
+      { "type": "dot", "tone": "bad", "when": { "on": { "count": { "$from": "status", "path": "items", "where": { "field": "ok", "equals": false } } }, "is": { "above": 0 } } },
+      { "type": "dot", "tone": "good", "when": { "on": { "count": { "$from": "status", "path": "items", "where": { "field": "ok", "equals": false } } }, "is": { "equals": 0 } } },
+      { "type": "text", "role": "head", "lines": 2, "grow": true, "value": { "$from": "status", "path": "summary" } } ] },
+    { "type": "repeat", "items": { "$from": "status", "path": "items" }, "divide": true, "fill": true,
+      "item": { "type": "row", "gap": "sm", "children": [
+        { "type": "dot", "tone": { "bad": { "field": "ok", "equals": false }, "good": { "field": "ok", "equals": true } } },
+        { "type": "text", "role": "body", "lines": 1, "grow": true, "value": { "$item": "name" } },
+        { "type": "text", "role": "meta", "value": { "$item": "note" } } ] } } ] },
+  "sample": { "status": { "summary": "Mollie is slow", "items": [
+    { "name": "Mollie", "ok": false, "note": "slow" }, { "name": "Stripe", "ok": true, "note": "up" }, { "name": "PostNL", "ok": true, "note": "up" },
+    { "name": "Cloudflare", "ok": true, "note": "up" }, { "name": "Shopify", "ok": true, "note": "up" }, { "name": "Sendcloud", "ok": true, "note": "up" } ] } } }

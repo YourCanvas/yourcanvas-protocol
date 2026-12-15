@@ -1,0 +1,17 @@
+{
+  "id": "gmail",
+  "name": "Gmail",
+  "category": "mail",
+  "origins": ["https://mail.google.com", "https://www.gstatic.com", "https://www.googleapis.com", "https://lh3.googleusercontent.com"],
+  "loginOrigins": ["https://accounts.youtube.com", "https://accounts.google.nl"],
+  "operationOrigins": ["https://mail.google.com"],
+  "login": { "url": "https://mail.google.com/mail/u/0/" },
+  "account": { "page": "a[href^='https://accounts.google.com/SignOutOptions']", "get": "@aria-label" },
+  "signedOut": "input[type='email']:not([role='main'] *), a[href*='ServiceLogin']:not([role='main'] *), a[href*='/AccountChooser']:not([role='main'] *)",
+  "requests": [
+    { "method": "POST", "origin": "https://mail.google.com", "path": "/sync/u/*/i/bv" },
+    { "method": "POST", "origin": "https://mail.google.com", "path": "/sync/u/*/i/fd" },
+    { "method": "POST", "origin": "https://accounts.google.com", "path": "/RotateCookies" }
+  ],
+  "pacing": { "minIntervalMs": 5000 }
+}

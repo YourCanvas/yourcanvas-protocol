@@ -1,0 +1,45 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: repo
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: repo/package.json
+          dest: ${{ runner.temp }}/setup-pnpm
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+        working-directory: repo
+      - run: pnpm typecheck
+        working-directory: repo
+      - run: pnpm lint
+        working-directory: repo
+      - run: pnpm test
+        working-directory: repo
+      - name: pnpm build, and dist/ is what is committed
+        working-directory: repo
+        run: |
+          pnpm build
+          test -z "$(git status --porcelain -- dist)" || { git status --short -- dist; echo "::error::dist/ is not the build of src/: run pnpm build and commit it."; exit 1; }

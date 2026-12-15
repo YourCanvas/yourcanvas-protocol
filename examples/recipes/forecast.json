@@ -1,0 +1,9 @@
+{ "label": "Utrecht", "size": "wide",
+  "view": { "type": "col", "gap": "sm", "children": [
+    { "type": "row", "gap": "sm", "align": "base", "wrap": true, "children": [
+      { "type": "text", "role": "figure", "value": { "$from": "weather", "path": "now", "as": "number", "unit": "celsius" } },
+      { "type": "text", "role": "body", "lines": 2, "value": { "$from": "weather", "path": "line" } } ] },
+    { "type": "bars", "items": { "$from": "weather", "path": "hours" }, "value": { "$item": "rain", "as": "number", "unit": "millimeter" }, "label": { "$item": "at", "as": "time" }, "labels": true, "highlight": "max", "grow": true } ] },
+  "sample": { "weather": { "now": 7, "line": "Rain from 15:00", "hours": [
+    { "at": "2026-12-05T12:00:00Z", "rain": 0 }, { "at": "2026-12-05T13:00:00Z", "rain": 0 }, { "at": "2026-12-05T14:00:00Z", "rain": 0.2 }, { "at": "2026-12-05T15:00:00Z", "rain": 1.4 },
+    { "at": "2026-12-05T16:00:00Z", "rain": 2.1 }, { "at": "2026-12-05T17:00:00Z", "rain": 1.2 }, { "at": "2026-12-05T18:00:00Z", "rain": 0.4 }, { "at": "2026-12-05T19:00:00Z", "rain": 0 } ] } } }

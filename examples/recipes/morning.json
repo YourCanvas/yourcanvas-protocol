@@ -1,0 +1,13 @@
+{ "label": "Your morning", "size": "square",
+  "view": { "type": "col", "gap": "md", "children": [
+    { "type": "row", "gap": "md", "align": "end", "children": [
+      { "type": "col", "gap": "xs", "children": [ { "type": "text", "role": "kicker", "value": "Leave in" }, { "type": "text", "role": "figure", "value": { "$from": "trip", "path": "leaveIn", "as": "number", "unit": "minute" } } ] },
+      { "type": "col", "gap": "xs", "grow": true, "priority": "low", "children": [
+        { "type": "text", "role": "meta", "lines": 2, "value": { "$from": "trip", "path": "train" } },
+        { "type": "meter", "value": { "$from": "trip", "path": "ready", "as": "number" }, "max": 1, "tone": "hi" } ] } ] },
+    { "type": "repeat", "items": { "$from": "agenda", "path": "items" }, "gap": "sm", "fill": true, "more": "{n} more today", "empty": "Nothing in your agenda today",
+      "item": { "type": "row", "gap": "sm", "align": "base", "children": [ { "type": "text", "role": "meta", "value": { "$item": "at", "as": "time" } }, { "type": "text", "role": "body", "lines": 1, "grow": true, "value": { "$item": "what" } } ] } } ] },
+  "sample": {
+    "trip": { "leaveIn": 14, "train": "08:12 Intercity to Amersfoort, track 7", "ready": 0.62 },
+    "agenda": { "items": [ { "at": "2026-12-05T08:30:00Z", "what": "Stand-up with Nordhaven" }, { "at": "2026-12-05T10:00:00Z", "what": "Dentist, Biltstraat 12" },
+      { "at": "2026-12-05T13:00:00Z", "what": "Review rollout plan" }, { "at": "2026-12-05T15:30:00Z", "what": "Pick up Noor from school" } ] } } }

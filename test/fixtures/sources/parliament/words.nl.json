@@ -1,0 +1,12 @@
+{
+  "operations": {
+    "agenda.list": {
+      "title": "Wat er op de agenda staat",
+      "sends": "Niets van jou: yourcanvas vraagt de opendatadienst van de Tweede Kamer (gegevensmagazijn.tweedekamer.nl), die je internetadres ziet."
+    },
+    "votes.list": {
+      "title": "De nieuwste stemmingen",
+      "sends": "Niets van jou: yourcanvas vraagt de opendatadienst van de Tweede Kamer (gegevensmagazijn.tweedekamer.nl), die je internetadres ziet."
+    }
+  }
+}

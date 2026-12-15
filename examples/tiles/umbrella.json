@@ -1,0 +1,7 @@
+{ "view": { "type": "col", "gap": "xs",
+    "children": [{ "type": "text", "role": "display",
+        "parts": ["Utrecht, ", { "$from": "forecast", "path": "now.temperature", "as": "number", "unit": "celsius" }] },
+      { "type": "text", "role": "body",
+        "parts": [{ "cases": { "on": { "$from": "forecast", "path": "rain.next3h" },
+              "when": [{ "is": { "above": 0.2 }, "value": "Bring an umbrella." }],
+              "otherwise": "It stays dry for now." } }] }] }, "kind": "text", "size": "wide" }

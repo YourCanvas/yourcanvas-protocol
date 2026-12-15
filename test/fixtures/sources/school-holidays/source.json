@@ -1,0 +1,18 @@
+{
+  "id": "school-holidays",
+  "name": "School holidays",
+  "category": "government",
+  "kind": "open",
+  "countries": ["NL"],
+  "operationOrigins": [
+    "https://opendata.rijksoverheid.nl"
+  ],
+  "credit": {
+    "text": "School holidays from Rijksoverheid.nl",
+    "licence": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "pacing": {
+    "minIntervalMs": 1000,
+    "minRefetchMs": 86400000
+  }
+}

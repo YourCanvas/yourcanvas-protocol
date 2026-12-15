@@ -1,0 +1,14 @@
+{ "steps": [
+    { "id": "forecast", "account": "<the weather's account>", "operation": "forecast.hours", "input": { "lat": 52.09, "lon": 5.12 } },
+    { "id": "days", "list": {
+        "from": [{ "$from": "forecast", "items": "hours" }],
+        "group": { "by": "at", "per": "day" },
+        "totals": { "high": { "max": "temperature" }, "rain": { "sum": "rain" } },
+        "orderBy": { "field": "key", "dir": "asc" },
+        "limit": 7 } }
+  ],
+  "tile": { "label": "Utrecht", "sub": "this week",
+    "view": { "type": "timeline", "items": { "$from": "days", "path": "items" }, "time": { "$item": "key", "as": "time" },
+      "limit": 14, "fill": true,
+      "item": { "type": "text", "role": "body", "value": { "$item": "high", "as": "number", "unit": "celsius" }, "lines": 2,
+        "tone": { "hi": { "field": "rain", "below": 1 } } } } } }

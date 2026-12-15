@@ -1,0 +1,13 @@
+{
+  "operations": {
+    "feed.list": {
+      "title": "Een feed bekijken"
+    },
+    "post.comments": {
+      "title": "De reacties op een post bekijken"
+    },
+    "search.list": {
+      "title": "Posts zoeken"
+    }
+  }
+}

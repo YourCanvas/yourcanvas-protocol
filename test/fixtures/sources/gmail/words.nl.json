@@ -1,0 +1,10 @@
+{
+  "operations": {
+    "inbox.list": {
+      "title": "Je inbox bekijken"
+    },
+    "mail.open": {
+      "title": "Een mail openen"
+    }
+  }
+}

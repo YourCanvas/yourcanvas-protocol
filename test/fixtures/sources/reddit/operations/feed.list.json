@@ -1,0 +1,71 @@
+{
+  "id": "feed.list",
+  "title": "List a feed",
+  "description": "Posts from your home feed, or from one subreddit when you name it, through old.reddit.com: title, subreddit, author, score, number of comments, time posted, links, and the post's id as post.comments takes it (`post`). Promoted posts are left out. It follows the \"next\" link until it has the number you asked for (25 a page).",
+  "effect": "read",
+  "input": {
+    "type": "object",
+    "properties": {
+      "subreddit": { "type": "string", "pattern": "^[A-Za-z0-9_]{2,21}$" },
+      "sort": { "enum": ["hot", "new", "top", "rising"] },
+      "limit": { "type": "integer", "minimum": 1, "maximum": 100 }
+    },
+    "required": ["limit"],
+    "additionalProperties": false
+  },
+  "output": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "pattern": "^t3_" },
+            "post": { "type": "string", "pattern": "^[a-z0-9]{4,12}$", "description": "The post's id as post.comments takes it: the id without t3_." },
+            "title": { "type": "string", "minLength": 1 },
+            "subreddit": { "type": "string", "minLength": 1 },
+            "author": { "type": "string" },
+            "score": { "type": ["number", "null"] },
+            "comments": { "type": ["number", "null"] },
+            "created": { "type": "string", "minLength": 1 },
+            "link": { "type": "string", "minLength": 1 },
+            "permalink": { "type": "string", "pattern": "^https://old\\.reddit\\.com/" }
+          },
+          "required": ["id", "post", "title", "subreddit", "author", "score", "comments", "created", "link", "permalink"],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": ["items"],
+    "additionalProperties": false
+  },
+  "steps": [
+    { "goto": ["/r/{input.subreddit}/{input.sort}/", "/r/{input.subreddit}/", "/{input.sort}/", "/"] },
+    {
+      "extract": {
+        "items": {
+          "css": "#siteTable > div.thing.link",
+          "skip": ".promoted",
+          "each": {
+            "id": { "get": "@data-fullname" },
+            "post": { "get": "@data-fullname", "after": "t3_" },
+            "title": { "css": "a.title" },
+            "subreddit": { "get": "@data-subreddit" },
+            "author": { "get": "@data-author", "default": "" },
+            "score": { "get": "@data-score", "type": "number", "default": null },
+            "comments": { "get": "@data-comments-count", "type": "number", "default": null },
+            "created": { "css": "p.tagline time", "get": "@datetime", "type": "date" },
+            "link": { "get": "@data-url", "type": "url" },
+            "permalink": { "get": "@data-permalink", "type": "url" }
+          }
+        }
+      },
+      "as": "feed"
+    }
+  ],
+  "returns": "feed",
+  "limit": "{input.limit}",
+  "more": { "next": "#siteTable span.next-button > a", "key": "id" },
+  "empty": { "selector": "#noresults" }
+}

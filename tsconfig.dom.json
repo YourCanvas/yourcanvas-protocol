@@ -1,0 +1,7 @@
+{
+  "//": "The type check under the typings of a consumer with the DOM's as well as Node's (the supervisor, the client): a Node key's toCryptoKey() must fit where the package takes a CryptoKey.",
+  "extends": "./tsconfig.check.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable", "ESNext.Temporal"]
+  }
+}

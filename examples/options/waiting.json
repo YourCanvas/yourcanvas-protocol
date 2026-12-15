@@ -1,0 +1,39 @@
+{ "steps": [
+    { "id": "inbox", "account": "<your Gmail account>", "operation": "inbox.list", "input": {} },
+    { "id": "waiting", "list": {
+        "from": [{ "$from": "inbox", "items": "items" }],
+        "where": [{ "field": "lastFromMe", "equals": false }],
+        "orderBy": { "field": "receivedAt", "dir": "asc" },
+        "limit": 20 } }
+  ],
+  "options": [
+    { "why": "The people themselves, longest waiting first: tap one to read their mail.",
+      "tile": { "label": "Waiting on you", "size": "wide",
+        "view": { "type": "repeat", "items": { "$from": "waiting", "path": "items" }, "fill": true, "divide": true,
+          "more": "{n} more waiting", "empty": "Nobody waits on you",
+          "item": { "type": "row", "gap": "sm", "tap": "open",
+            "children": [{ "type": "avatar", "name": { "$item": "from" }, "picture": { "$item": "picture", "as": "picture" }, "size": "md", "priority": "low", "slot": "Faces" },
+              { "type": "col", "gap": "none", "grow": true,
+                "children": [{ "type": "text", "role": "title", "lines": 1, "value": { "$item": "from" } },
+                  { "type": "text", "role": "meta", "lines": 1, "slot": "Subject", "value": { "$item": "subject" } }] },
+              { "type": "badge", "value": { "$item": "receivedAt", "as": "relative" }, "slot": "Waiting since" }] } },
+        "detail": { "open": { "read": { "account": "<your Gmail account>", "operation": "mail.open", "input": { "id": { "$item": "id" } } },
+          "view": { "type": "col", "gap": "sm", "children": [
+            { "type": "text", "role": "head", "lines": 3, "value": { "$open": "subject" } },
+            { "type": "text", "role": "meta", "lines": 1, "parts": [{ "$open": "from" }, " · ", { "$open": "sentAt", "as": "time" }] },
+            { "type": "text", "role": "body", "value": { "$open": "text" } }] } } } } },
+    { "why": "One number at a glance, with who waits longest.",
+      "tile": { "label": "Waiting on you", "size": "small",
+        "view": { "type": "col", "gap": "xs",
+          "children": [{ "type": "text", "role": "figure", "value": { "count": { "$from": "waiting", "path": "items" } } },
+            { "type": "text", "role": "meta", "lines": 2,
+              "when": { "on": { "count": { "$from": "waiting", "path": "items" } }, "is": { "above": 0 } },
+              "parts": [{ "$from": "waiting", "path": "items", "first": "from" }, " waits longest"] }] } } },
+    { "why": "When each wrote, on a timeline: the oldest on top.",
+      "tile": { "label": "Waiting on you", "size": "square",
+        "view": { "type": "timeline", "items": { "$from": "waiting", "path": "items" }, "time": { "$item": "receivedAt", "as": "time" },
+          "fill": true, "more": "{n} more waiting", "empty": "Nobody waits on you",
+          "item": { "type": "col", "gap": "none", "children": [
+            { "type": "text", "role": "title", "lines": 2, "value": { "$item": "from" } },
+            { "type": "text", "role": "meta", "lines": 1, "value": { "$item": "subject" } }] } } } }
+  ] }

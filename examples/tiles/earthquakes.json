@@ -1,0 +1,9 @@
+{ "label": "Earthquakes", "sub": "Europe",
+  "view": { "type": "repeat", "items": { "$from": "quakes", "path": "quakes" }, "limit": 4, "fill": true, "divide": true,
+    "item": { "type": "row", "gap": "sm",
+      "children": [{ "type": "text", "role": "title", "value": { "$item": "magnitude", "as": "number" } },
+        { "type": "col", "gap": "xs",
+          "children": [{ "type": "text", "role": "title", "value": { "$item": "region" }, "lines": 2,
+              "tone": { "bad": { "field": "magnitude", "above": 5 } } },
+            { "type": "text", "role": "meta", "value": { "$item": "at", "as": "time" }, "lines": 1 }], "grow": true }] } },
+  "size": "square" }

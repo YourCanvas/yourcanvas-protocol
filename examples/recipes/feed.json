@@ -1,0 +1,14 @@
+{ "label": "HN", "sub": "Go, Postgres, K8s, agents", "size": "tall",
+  "view": { "type": "repeat", "items": { "$from": "stories", "path": "items" }, "divide": true, "fill": true, "more": "{n} more",
+    "item": { "type": "row", "gap": "sm", "align": "start", "tap": "open", "children": [
+      { "type": "avatar", "name": { "$item": "by" }, "size": "sm", "priority": "low" },
+      { "type": "col", "gap": "xs", "grow": true, "children": [
+        { "type": "text", "role": "meta", "lines": 1, "parts": [{ "$item": "by" }, " · #", { "$item": "rank", "as": "number" }, " · ", { "$item": "topic" }] },
+        { "type": "text", "role": "title", "lines": 3, "value": { "$item": "title" } },
+        { "type": "text", "role": "meta", "lines": 1, "priority": "low", "parts": [{ "$item": "points", "as": "number" }, " points · ", { "$item": "comments", "as": "number" }, " comments"] } ] } ] } },
+  "sample": { "stories": { "items": [
+    { "by": "pgdude", "rank": 3, "topic": "Postgres", "title": "Postgres 18 async I/O, measured on real workloads", "points": 612, "comments": 241 },
+    { "by": "tlowe", "rank": 9, "topic": "AI coding", "title": "Coding agents open our PRs now. Here is what changed", "points": 388, "comments": 302 },
+    { "by": "gopher_ann", "rank": 14, "topic": "Go", "title": "Go 1.26: range-over-func in practice", "points": 254, "comments": 88 },
+    { "by": "kmerz", "rank": 21, "topic": "Kubernetes", "title": "Why we left Kubernetes for two boring VMs", "points": 201, "comments": 177 },
+    { "by": "sofiaq", "rank": 27, "topic": "AI coding", "title": "Claude Code and Codex on the same repo for a month", "points": 170, "comments": 96 } ] } } }

@@ -1,0 +1,53 @@
+{
+  "id": "inbox.list",
+  "title": "List inbox",
+  "description": "The first page of your inbox as Gmail shows it (its first tab, when you use tabs): sender, subject, the start of the text, time received and whether it is unread.",
+  "effect": "read",
+  "input": { "type": "object", "properties": {}, "additionalProperties": false },
+  "output": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "from": { "type": "string" },
+            "fromAddress": { "type": "string" },
+            "subject": { "type": "string" },
+            "snippet": { "type": "string" },
+            "receivedAt": { "type": "string", "minLength": 1 },
+            "unread": { "type": "boolean" }
+          },
+          "required": ["id", "from", "fromAddress", "subject", "snippet", "receivedAt", "unread"],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": ["items"],
+    "additionalProperties": false
+  },
+  "steps": [
+    { "goto": "/mail/u/0/" },
+    { "wait": "div[role='main'] tr.zA" },
+    {
+      "extract": {
+        "items": {
+          "css": "div[role='main'] tr.zA",
+          "each": {
+            "id": { "css": "[data-legacy-thread-id]", "get": "@data-legacy-thread-id" },
+            "from": { "css": "span.zF, span.yP", "get": "@name", "default": "" },
+            "fromAddress": { "css": "span.zF, span.yP", "get": "@email", "default": "" },
+            "subject": { "css": "span.bog", "default": "" },
+            "snippet": { "css": "span.y2", "after": "-", "default": "" },
+            "receivedAt": { "css": "td.xW span[title]", "get": "@title", "type": "date" },
+            "unread": { "self": ".zE", "get": "exists" }
+          }
+        }
+      },
+      "as": "inbox"
+    }
+  ],
+  "returns": "inbox"
+}

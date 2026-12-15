@@ -1,0 +1,5897 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://yourcanvas.ai/schemas/codes.json",
+  "title": "Codes",
+  "description": "The one list of what a program says to a client in codes, never in sentences: each refusal's or reason's `code` and each run outcome's `kind`, with the values the client's words need. The client puts the words, in the person's language; a code it does not know reads as one plain line. `x-by` names who gives it. A refusal answers `{code, ...values}` (the assistant engine's with its `kind` as well); an outcome is `{kind, ...values}`.",
+  "$defs": {
+    "coded": {
+      "title": "Coded",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "where"
+          ],
+          "properties": {
+            "code": {
+              "const": "internal"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "where": {
+              "enum": [
+                "supervisor",
+                "connection engine",
+                "assistant engine"
+              ]
+            }
+          },
+          "description": "Something went wrong inside the program that answers: a bug, logged there.",
+          "x-by": [
+            "supervisor",
+            "connection engine",
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "engine"
+          ],
+          "properties": {
+            "code": {
+              "const": "engine unreachable"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "engine": {
+              "enum": [
+                "connection engine",
+                "assistant engine"
+              ]
+            }
+          },
+          "description": "An engine is not running, cannot be reached, or answered with something that is not its answer.",
+          "x-by": [
+            "supervisor",
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "engine stopping"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The engine is stopping: try again once it runs.",
+          "x-by": [
+            "connection engine",
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "engine starting"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The engine has no key list from its host yet: try again in a moment.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "clock differs"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The request's time is too far from the clock of the one that checks it: the device's clock is off.",
+          "x-by": [
+            "supervisor",
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "sent",
+            "reads",
+            "oldest"
+          ],
+          "properties": {
+            "code": {
+              "const": "protocol differs"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "sent": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "The protocol number the asking side sent, or null when it sent none."
+            },
+            "reads": {
+              "type": "integer",
+              "description": "The newest protocol number of the side that refused (`PROTOCOL`)."
+            },
+            "oldest": {
+              "type": "integer",
+              "description": "The oldest protocol number the side that refused still answers (`OLDEST_PROTOCOL`)."
+            }
+          },
+          "description": "The asking side's number is outside the range the answering side reads: `sent` lower than `oldest` means the asking side is older, higher than `reads` means the answering one is. The one that is older needs updating.",
+          "x-by": [
+            "supervisor",
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code", "reason"],
+          "properties": {
+            "code": { "const": "home address" },
+            "kind": { "$ref": "#/$defs/kind" },
+            "reason": { "enum": ["invalid", "unavailable", "certificate", "limit", "local", "network"] }
+          },
+          "description": "A home address could not be changed. The reason is the address syntax, local reachability, certificate coverage, list limit, device location or network setting.",
+          "x-by": ["supervisor"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "home older"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The front door knows no such route, command or method: the client asked for something its home does not have yet. The home needs updating.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "detail"
+          ],
+          "properties": {
+            "code": {
+              "const": "settings invalid"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "detail": {
+              "type": "string",
+              "description": "What was wrong in English, for developers and the assistant; never the person's words."
+            }
+          },
+          "description": "Settings that do not fit: an account's settings, or a harness's advanced settings.",
+          "x-by": [
+            "connection engine",
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "no such account"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "No account with this id: removed meanwhile.",
+          "x-by": [
+            "supervisor",
+            "connection engine",
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "home locked"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The home server is locked (encrypt your sign-ins, after a restart): only unlocking answers.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "at"
+          ],
+          "properties": {
+            "code": {
+              "const": "device revoked"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "at": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "A time in ms, or null."
+            }
+          },
+          "description": "This device was revoked; `at` is when pairing was reset on the host, null when it was revoked by itself.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "device not paired"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "This device is not on the host's device list (erased, or never paired).",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "device not on key list"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "This device is not on the connection engine's key list: revoked, or never paired.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "pairing reset"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "Pairing was reset on the host while this request ran or this stream opened: send it again.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "pairing code wrong"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The pairing code is not valid: ask for a new one.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "max"
+          ],
+          "properties": {
+            "code": {
+              "const": "device name invalid"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "max": {
+              "type": "integer"
+            }
+          },
+          "description": "A device's name is at most `max` characters.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "first device only"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "A device is paired already, so a new device pairs only with a code from a paired device (control socket, pairing-link).",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "password empty"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "A password cannot be empty.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "password wrong"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "That password is not right.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "phrase wrong"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "That recovery phrase is not right.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "count"
+          ],
+          "properties": {
+            "code": {
+              "const": "phrase word count"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "count": {
+              "type": "integer"
+            }
+          },
+          "description": "A recovery phrase has 12 words; `count` were given.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "word"
+          ],
+          "properties": {
+            "code": {
+              "const": "phrase word unknown"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "word": {
+              "type": "integer"
+            }
+          },
+          "description": "Word number `word` (from 1) is not in the list.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "phrase not waiting"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "No recovery phrase waits to be confirmed: start again.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "phrase for another device"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The recovery phrase waits for the device it was given to.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "first",
+            "second"
+          ],
+          "properties": {
+            "code": {
+              "const": "phrase words wrong"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "first": {
+              "type": "integer"
+            },
+            "second": {
+              "type": "integer"
+            }
+          },
+          "description": "Those are not words `first` and `second` of the recovery phrase: nothing was encrypted.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "not remembered"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "This device no longer remembers the password for this home server: type it.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "nothing remembered"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "This device remembers no password to forget.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "retryAfter"
+          ],
+          "properties": {
+            "code": {
+              "const": "too many tries"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "retryAfter": {
+              "type": "integer"
+            }
+          },
+          "description": "The brake on guessing holds: try again in `retryAfter` seconds.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "encryption busy"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "Another change of encryption is under way on this host.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "no newer release"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "There is no newer release to update to: this home runs the newest.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "no updates here"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "This home runs from a checkout, not a release, so it does not update itself.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "update busy"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "An update, or a going back to the release before, is under way on this home already.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "update did not start"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The home could not start its update; its log says why.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "nothing to go back to"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "There is no release to go back to, or not the one asked: its copy went after 7 days, at the next update, or for room.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "encryption off"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "Encryption is off on this host: nothing to unlock, remember or turn off.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "encryption on"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "Encryption is on already.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "already unlocked"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "This host is unlocked already.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "turning"
+          ],
+          "properties": {
+            "code": {
+              "const": "conversion stopped"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "turning": {
+              "enum": [
+                "on",
+                "off"
+              ]
+            }
+          },
+          "description": "Turning encryption on or off stopped on the way; nothing was lost: restart the home server and unlock it to go on.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "field"
+          ],
+          "properties": {
+            "code": {
+              "const": "login empty"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "field": {
+              "enum": [
+                "username",
+                "password"
+              ]
+            }
+          },
+          "description": "The username or password cannot be empty.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "field",
+            "max"
+          ],
+          "properties": {
+            "code": {
+              "const": "login too long"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "field": {
+              "enum": [
+                "username",
+                "password"
+              ]
+            },
+            "max": {
+              "type": "integer"
+            }
+          },
+          "description": "The username or password is longer than `max` characters.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "field"
+          ],
+          "properties": {
+            "code": {
+              "const": "login not one line"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "field": {
+              "enum": [
+                "username",
+                "password"
+              ]
+            }
+          },
+          "description": "The username or password must be one line, without control characters.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "login saved already"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "A password is saved for this account already: replace it, or remove it first.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "no login saved"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "field": {
+              "enum": [
+                "username",
+                "password"
+              ]
+            }
+          },
+          "description": "No password (or `field`) is saved for this account.",
+          "x-by": [
+            "supervisor",
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "no saved logins"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "This engine has no saved logins.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "saved password used"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The saved password was filled in once since the account was last signed in: type it this time.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "saved login wrong page"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The saved login goes only into the site's own sign-in page, and the sign-in browser is not on it.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "account signed in already"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "This host is signed in to a Your Canvas account already: sign out first.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "account not signed in"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "Nobody is signed in to a Your Canvas account on this host.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "account sign-in ended"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The sign-in was ended while it started: start again.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "account service unreachable"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The account service could not be reached, did not answer in time, or sent the request elsewhere.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "account service error"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "status": {
+              "type": "integer"
+            }
+          },
+          "description": "The account service answered with an error, or with something that is not as its contract says.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "account gone"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The account service no longer knows this sign-in (signed out elsewhere, expired, deleted): sign in again.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "account sign-in timed out"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "Nobody approved the sign-in in time: start again.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "account sign-in declined"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The sign-in was declined on the account site.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "account sign-in refused"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The account service refused the sign-in or gave no usable one: start again.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "account sign-in not kept"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The sign-in could not be kept on this host: start again.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "account signed out here only"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "Signed out on this host; the account service could not be told, so the sign-in there ends by itself within seven days.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "gallery needs sign-in"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "Liking or reporting needs a Your Canvas account: sign in under Settings › Account.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "gallery needs sign-in again"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The account service no longer knows this host's sign-in: sign in again under Settings › Account.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "gallery too often"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "retryAfter": {
+              "type": "integer"
+            }
+          },
+          "description": "The gallery is asked too often just now: try again later.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "gallery no widget"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The gallery has no such widget.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "gallery unreachable"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The gallery could not be reached, did not answer in time, or sent the answer elsewhere.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "gallery error"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "status": {
+              "type": "integer"
+            }
+          },
+          "description": "The gallery answered with an error, refused the request or this host's account, or gave something that is not as its contract says.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "gallery format unknown"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The gallery's list of widgets is of a format this home server does not know.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "account removed"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The account was removed (meanwhile, or before its action was approved).",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "source removed"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The source was removed meanwhile.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "reason"
+          ],
+          "properties": {
+            "code": {
+              "const": "source withdrawn"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "description": "The source was withdrawn from the gallery; `reason` is the gallery's own (English), empty when it gave none.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "source added already"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "This source is added already.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "detail"
+          ],
+          "properties": {
+            "code": {
+              "const": "shared source refused"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "detail": {
+              "type": "string",
+              "description": "What was wrong in English, for developers and the assistant; never the person's words."
+            }
+          },
+          "description": "A file or address given to import a shared source holds no source this engine can import: not one source of the bundle's form, or its package does not load.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "format",
+            "reads"
+          ],
+          "properties": {
+            "code": {
+              "const": "shared source newer"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "format": {
+              "type": "integer"
+            },
+            "reads": {
+              "type": "integer"
+            }
+          },
+          "description": "A shared source of a format this engine does not read: the app needs an update.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "detail"
+          ],
+          "properties": {
+            "code": {
+              "const": "shared source unreachable"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "detail": {
+              "type": "string",
+              "description": "Why, in plain English: it may name the address, never a body."
+            }
+          },
+          "description": "The address given to import a shared source could not be read.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "source not in catalogue"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The catalogue has no source with this id.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "source is an mcp server"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "This entry of the catalogue is an MCP server: the person adds it as one of their MCP servers, by its address, not as a source.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "source not added"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "source": {
+              "type": "string"
+            }
+          },
+          "description": "The source is not added (in the connection engine).",
+          "x-by": [
+            "connection engine",
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "account busy"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "An action is running on this account: remove it once the action has finished.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "account exists"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "account": {
+              "type": "string",
+              "description": "The id of the account that is there, which a client takes instead (a connection with a secret setting lists that setting without its value, so it cannot be matched by its settings)."
+            }
+          },
+          "description": "This account, with these settings, is already there.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "connection name missing"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "Give the connection a name.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "test all running"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "A Test all runs on this account already: wait for it, or stop it.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "sign-in under way"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "A sign-in for this account is going on already.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "state"
+          ],
+          "properties": {
+            "code": {
+              "const": "sign-in ended"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "state": {
+              "type": "string"
+            }
+          },
+          "description": "This sign-in has ended, or is not open, in `state`.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "max"
+          ],
+          "properties": {
+            "code": {
+              "const": "paste too long"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "max": {
+              "type": "integer"
+            }
+          },
+          "description": "Paste one line of text, at most `max` characters.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "browser not open"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "This account's browser is not open: start a sign-in first.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "no such action"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "There is no action with this id.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "action not waiting"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "description": "The action is not waiting for approval (it is `status`, or another approval came first).",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "nextAt"
+          ],
+          "properties": {
+            "code": {
+              "const": "action pace"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "nextAt": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "description": "The account had as many actions as its source allows in 24 hours (`pacing.actionsPerDay`), counting those waiting for approval or running. `nextAt` is when a place is expected to free: 24 hours after a click, a waiting action's expiry, 24 hours on for one running; one that is denied or fails frees it sooner, and asking before then is refused again.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "action off"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The action is switched off for this account: the person switches it on on the account's page (PUT /accounts/{id}/operations/{operation}).",
+          "x-by": [
+            "connection engine",
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "approval refused"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The approval does not match this action, its signature or its expiry: it was altered, or it is for another one.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "grant refused"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The grant for Without asking does not hold: its signature, or its fields are not this action's as it stands now (it changed, or the account's name did), or they were made longer ago than the approval expiry. Look at the action again and grant it anew.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "approval expired"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The approval has expired: ask for the action again.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "sign-in cancelled"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The sign-in was cancelled.",
+          "x-by": [
+            "connection engine",
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "engine stopped"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The engine stopped during the sign-in.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "check"
+          ],
+          "properties": {
+            "code": {
+              "const": "sign-in timed out"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "check": {
+              "enum": [
+                "other account",
+                "robot check",
+                "not signed in",
+                "page unclear",
+                "check failed"
+              ]
+            }
+          },
+          "description": "Nobody said \"I am signed in\" in time; `check` is what the check found then.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "account"
+          ],
+          "properties": {
+            "code": {
+              "const": "other account"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "account": {
+              "type": "string"
+            }
+          },
+          "description": "The site shows another account than `account`: that sign-in is refused.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "robot check"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The site shows a robot check, which the engine never solves: finish it while you sign in.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "not signed in"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The site does not show you as signed in.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "page unclear"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The site's page did not show whether you are signed in.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "check failed"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The sign-in could not be checked: the engine's browser failed.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "first"
+          ],
+          "properties": {
+            "code": {
+              "const": "catalogue unreachable"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "first": {
+              "type": "boolean"
+            }
+          },
+          "description": "The catalogue could not be fetched (`first`: never yet) through the home server.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "first",
+            "detail"
+          ],
+          "properties": {
+            "code": {
+              "const": "catalogue refused"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "first": {
+              "type": "boolean"
+            },
+            "detail": {
+              "type": "string",
+              "description": "What was wrong in English, for developers and the assistant; never the person's words."
+            }
+          },
+          "description": "The catalogue from the gallery was refused: its signature, serial or a package.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "first"
+          ],
+          "properties": {
+            "code": {
+              "const": "catalogue not kept"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "first": {
+              "type": "boolean"
+            }
+          },
+          "description": "The catalogue could not be kept on the engine's disk.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "first",
+            "format",
+            "reads"
+          ],
+          "properties": {
+            "code": {
+              "const": "catalogue newer"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "first": {
+              "type": "boolean"
+            },
+            "format": {
+              "type": "integer"
+            },
+            "reads": {
+              "type": "integer"
+            }
+          },
+          "description": "The catalogue from the gallery is of a newer format (`format`) than this engine reads (`reads`): the app needs an update; the last one it could read stays (`first`: there is none yet).",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "task"
+          ],
+          "properties": {
+            "code": {
+              "const": "no such task"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "task": {
+              "type": "string"
+            }
+          },
+          "description": "There is no task by this name.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "task"
+          ],
+          "properties": {
+            "code": {
+              "const": "task exists"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "task": {
+              "type": "string"
+            }
+          },
+          "description": "There is already a task by this name.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "task"
+          ],
+          "properties": {
+            "code": {
+              "const": "task running"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "task": {
+              "type": "string"
+            }
+          },
+          "description": "The task is running: wait until its run has ended.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "home restarting"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The home is about to restart or update: it starts no new run until it is back (runs.hold).",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "task",
+            "tiles"
+          ],
+          "properties": {
+            "code": {
+              "const": "task shown by tiles"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "task": {
+              "type": "string"
+            },
+            "tiles": {
+              "type": "integer"
+            }
+          },
+          "description": "The task is shown by `tiles` tiles: throw them away in the Library, which removes it.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "task"
+          ],
+          "properties": {
+            "code": {
+              "const": "task only in library"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "task": {
+              "type": "string"
+            }
+          },
+          "description": "The task is shown only by tiles in the Library: put one on a canvas, which switches it on.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "proposal running"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The task proposal is running: say yes or no once its run has ended.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "no assistant"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "Choose your assistant in Settings first.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "conversation busy"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The conversation is answering a message: wait for its answer, or stop it.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "widget gone"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "A widget the message is about is on no canvas any more: send it without that widget.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "conversation idle"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The conversation is not answering a message now.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "message waiting"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "A message waits already in the conversation for its turn: take it back to send another.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "nothing waiting"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "No message waits in the conversation now: it started, or was taken back.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "operations"
+          ],
+          "properties": {
+            "code": {
+              "const": "account lacks operations"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "operations": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "The account does not offer every operation the task and its widgets use: `operations`, by their ids. Pick another account of the source.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "other source"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The account is of another source than the one the widget read: pick an account of that source.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "source unknown"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "Which source the widget's account was of is not known: it was gone before the engine saw it. Make the widget again with the new account.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "source proposal declined"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The source proposal was declined; the assistant may propose the source again.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "source proposal added"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The source proposal was added already.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "max"
+          ],
+          "properties": {
+            "code": {
+              "const": "canvas full"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "max": {
+              "type": "integer"
+            }
+          },
+          "description": "The canvas has `max` widgets, the most a canvas may have.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "form"
+          ],
+          "properties": {
+            "code": {
+              "const": "canvas no room"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "form": {
+              "type": "string"
+            }
+          },
+          "description": "The canvas has no room there, or no free spot, in its layout `form`.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "max"
+          ],
+          "properties": {
+            "code": {
+              "const": "tiles at most"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "max": {
+              "type": "integer"
+            }
+          },
+          "description": "There are `max` tiles already: throw one away in the Library first.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "max"
+          ],
+          "properties": {
+            "code": {
+              "const": "canvases at most"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "max": {
+              "type": "integer"
+            }
+          },
+          "description": "There are `max` canvases already: remove one first.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "canvas name twice"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "Name each canvas once.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "tile on canvas already"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The tile stands on that canvas already.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "max"
+          ],
+          "properties": {
+            "code": {
+              "const": "name invalid"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "max": {
+              "type": "integer"
+            }
+          },
+          "description": "A name is one line of 1 to `max` characters.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "harness"
+          ],
+          "properties": {
+            "code": {
+              "const": "harness sign-in under way"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "harness": {
+              "enum": [
+                "claude code",
+                "codex",
+                "opencode"
+              ]
+            }
+          },
+          "description": "A sign-in of the harness is already under way: follow it, or cancel it.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "harness"
+          ],
+          "properties": {
+            "code": {
+              "const": "harness asks no code"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "harness": {
+              "enum": [
+                "claude code",
+                "codex",
+                "opencode"
+              ]
+            }
+          },
+          "description": "The harness asks for no code here: type the code on the page you open.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "harness"
+          ],
+          "properties": {
+            "code": {
+              "const": "harness sign-in not waiting"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "harness": {
+              "enum": [
+                "claude code",
+                "codex",
+                "opencode"
+              ]
+            }
+          },
+          "description": "No sign-in of the harness waits for a code, or is under way, now.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "harness code wrong"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "That is not the code the last page shows: copy all of it, with the #, and paste it again.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "harness",
+            "detail"
+          ],
+          "properties": {
+            "code": {
+              "const": "harness sign-in invalid"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "harness": {
+              "enum": [
+                "claude code",
+                "codex",
+                "opencode"
+              ]
+            },
+            "detail": {
+              "type": "string",
+              "description": "What was wrong in English, for developers and the assistant; never the person's words."
+            }
+          },
+          "description": "That is not a sign-in of the harness, or not a key it takes.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "harness"
+          ],
+          "properties": {
+            "code": {
+              "const": "harness sign-in none"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "harness": {
+              "enum": [
+                "claude code",
+                "codex",
+                "opencode"
+              ]
+            }
+          },
+          "description": "The harness has no sign-in to remove.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "harness"
+          ],
+          "properties": {
+            "code": {
+              "const": "harness sign-in refreshed"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "harness": {
+              "enum": [
+                "claude code",
+                "codex",
+                "opencode"
+              ]
+            }
+          },
+          "description": "The harness's sign-in is a subscription the engine refreshes: take in another in its place.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "harness",
+            "model"
+          ],
+          "properties": {
+            "code": {
+              "const": "model not in list"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "harness": {
+              "enum": [
+                "claude code",
+                "codex",
+                "opencode"
+              ]
+            },
+            "model": {
+              "type": "string"
+            }
+          },
+          "description": "The harness has no such model in its list: choose one, or type it by hand.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "harness",
+            "model",
+            "effort",
+            "efforts"
+          ],
+          "properties": {
+            "code": {
+              "const": "effort misfit"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "harness": {
+              "enum": [
+                "claude code",
+                "codex",
+                "opencode"
+              ]
+            },
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "effort": {
+              "type": "string"
+            },
+            "efforts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "The model (null: the harness's own choice) takes the `efforts`, not `effort`.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "sign-in vm not ready"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The sign-in's agent VM could not start on this machine: its starter and guest image must be prepared.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "minutes"
+          ],
+          "properties": {
+            "code": {
+              "const": "harness sign-in timed out"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "minutes": {
+              "type": "integer"
+            }
+          },
+          "description": "Nobody finished the sign-in within `minutes` minutes.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "harness"
+          ],
+          "properties": {
+            "code": {
+              "const": "harness code not taken"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "harness": {
+              "enum": [
+                "claude code",
+                "codex",
+                "opencode"
+              ]
+            }
+          },
+          "description": "The harness did not take that code: start again, and paste the whole code.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "harness sign-in stopped"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The sign-in stopped before it was done.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "harness"
+          ],
+          "properties": {
+            "code": {
+              "const": "harness ended without sign-in"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "harness": {
+              "enum": [
+                "claude code",
+                "codex",
+                "opencode"
+              ]
+            }
+          },
+          "description": "The harness ended without a sign-in.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "harness sign-in not kept"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The engine did not keep the sign-in.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "not prepared"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The harness is not on this machine yet (prepare fetches it).",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "harness not signed in"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The harness is not signed in.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "harness sign-in refused"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The harness's sign-in was refused.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "no model"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "No model is chosen (OpenCode, which never picks one itself).",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "waits for limit"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The harness waits for its limit.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "detail"
+          ],
+          "properties": {
+            "code": {
+              "const": "model refused"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "detail": {
+              "type": "string",
+              "description": "What was wrong in English, for developers and the assistant; never the person's words."
+            }
+          },
+          "description": "The harness could not use the model or effort; `detail` is its own words.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "detail"
+          ],
+          "properties": {
+            "code": {
+              "const": "task invalid"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "detail": {
+              "type": "string",
+              "description": "What was wrong in English, for developers and the assistant; never the person's words."
+            }
+          },
+          "description": "The task cannot be saved.",
+          "x-by": [
+            "protocol",
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "tile"
+          ],
+          "properties": {
+            "code": {
+              "const": "widget would not fit"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "tile": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The widget's number, named when it has no title."
+            },
+            "widget": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The widget's title as the person sees it, when it has one."
+            }
+          },
+          "description": "A task edit is refused: a widget that shows the task would no longer fit it. Keep what the widget shows, or change the task and its widget together.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "detail"
+          ],
+          "properties": {
+            "code": {
+              "const": "tile invalid"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "detail": {
+              "type": "string",
+              "description": "What was wrong in English, for developers and the assistant; never the person's words."
+            }
+          },
+          "description": "The tile cannot be saved, or the place on its canvas does not fit.",
+          "x-by": [
+            "protocol",
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "opens no item"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "This widget opens no item with a read: it has nothing more to show of one item.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "sets no item aside"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "This widget sets no item aside: it has no action to run on one of its items.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "typed wrong"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "What was typed in the widget's text field does not fit it: empty, too long, or not plain text.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "asks nothing again"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "This widget has no field to ask its AI step again about an item.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "reason"
+          ],
+          "properties": {
+            "code": {
+              "const": "action refused"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "reason": {
+              "type": "string"
+            }
+          },
+          "description": "The connection engine refused to ask for the action that sets the item aside, for `reason` in English (too many actions today, the input no longer fits).",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "opens no more"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The list this widget opens with does not read more pages: its read does not page, or no longer comes straight from one read of its task.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "item gone"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The item is no longer in the widget's latest read: it changed since the widget was drawn.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "outcome"
+          ],
+          "properties": {
+            "code": {
+              "const": "open failed"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "outcome": {
+              "$ref": "#/$defs/outcome",
+              "description": "What became of the read that opens the item."
+            }
+          },
+          "description": "Opening the item needed a read, and it did not go well: its outcome says why.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "detail"
+          ],
+          "properties": {
+            "code": {
+              "const": "wall invalid"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "detail": {
+              "type": "string",
+              "description": "What was wrong in English, for developers and the assistant; never the person's words."
+            }
+          },
+          "description": "A canvas's wall is one of the app's photos, a colour as #rrggbb, or an own photo: a JPEG from 320 to 4096 pixels on each side.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "max"
+          ],
+          "properties": {
+            "code": {
+              "const": "city invalid"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "max": {
+              "type": "integer"
+            }
+          },
+          "description": "A city is one line of 1 to `max` characters.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "zone invalid"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "A time zone is an IANA name, such as Europe/Amsterdam.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "looks secret"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The text holds what looks like a key, a password or a code; instructions and memory keep none.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "max"
+          ],
+          "properties": {
+            "code": {
+              "const": "too long"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "max": {
+              "type": "integer"
+            }
+          },
+          "description": "The text is longer than `max` characters (a fact is also one line).",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "max"
+          ],
+          "properties": {
+            "code": {
+              "const": "memory full"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "max": {
+              "type": "integer"
+            }
+          },
+          "description": "The memory keeps at most `max` facts: forget one first.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "instructions changed"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The instructions changed since this was made from them: start from the text as it is now.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "fact changed"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "A fact this names changed or is gone since.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "proposal settled"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The proposal no longer waits: it was accepted, declined or replaced.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "detail"
+          ],
+          "properties": {
+            "code": {
+              "const": "canvas file invalid"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "detail": {
+              "type": "string",
+              "description": "What was wrong in English, for developers and the assistant; never the person's words."
+            }
+          },
+          "description": "The file is not a canvas file, or something in it is wrong.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "version"
+          ],
+          "properties": {
+            "code": {
+              "const": "canvas file newer"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "version": {
+              "type": "integer"
+            }
+          },
+          "description": "The canvas file was made by a newer Your Canvas, of format `version`: update first.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "max"
+          ],
+          "properties": {
+            "code": {
+              "const": "canvas file too large"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "max": {
+              "type": "integer"
+            }
+          },
+          "description": "A canvas file is at most `max` bytes: its own photo and widgets make it larger.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "detail"
+          ],
+          "properties": {
+            "code": {
+              "const": "canvas file does not fit"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "widget": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The widget's title as the file has it, when it has one."
+            },
+            "detail": {
+              "type": "string",
+              "description": "What was wrong in English, for developers and the assistant; never the person's words."
+            }
+          },
+          "description": "A widget of the canvas file, or its task, does not fit what its source reads on this home (an older or newer source).",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "flows"
+          ],
+          "properties": {
+            "code": {
+              "const": "flows not accepted"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "flows": {
+              "type": "array",
+              "items": {
+                "type": "object"
+              }
+            }
+          },
+          "description": "The canvas file's tasks take what they read on one account to another: shown with `flows`, it is imported only with them accepted.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "detail"
+          ],
+          "properties": {
+            "code": {
+              "const": "widget invalid"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "detail": {
+              "type": "string",
+              "description": "What was wrong in English, for developers and the assistant; never the person's words."
+            }
+          },
+          "description": "The widget file cannot be used.",
+          "x-by": [
+            "protocol"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "format",
+            "reads"
+          ],
+          "properties": {
+            "code": {
+              "const": "widget newer"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "format": {
+              "type": "integer"
+            },
+            "reads": {
+              "type": "integer"
+            }
+          },
+          "description": "The widget needs a newer Your Canvas: its file is of `format`, this one reads `reads`.",
+          "x-by": [
+            "protocol"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "rule",
+            "limit"
+          ],
+          "properties": {
+            "code": {
+              "const": "widget against the rules"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "rule": {
+              "enum": [
+                "reads",
+                "often"
+              ],
+              "description": "`reads`: it has more reads than `limit`. `often`: it refreshes more often than every `limit` minutes, the least for its sources."
+            },
+            "limit": {
+              "type": "integer"
+            }
+          },
+          "description": "The widget breaks a rule every widget keeps (`WIDGET_RULES` of `/widget`): too many reads, or refreshing too often for its sources.",
+          "x-by": [
+            "protocol"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "detail"
+          ],
+          "properties": {
+            "code": {
+              "const": "widget cannot make"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "detail": {
+              "type": "string",
+              "description": "What was wrong in English, for developers and the assistant; never the person's words."
+            }
+          },
+          "description": "The widget cannot be made with these answers.",
+          "x-by": [
+            "protocol"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "detail"
+          ],
+          "properties": {
+            "code": {
+              "const": "widget cannot share"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "detail": {
+              "type": "string",
+              "description": "What was wrong in English, for developers and the assistant; never the person's words."
+            }
+          },
+          "description": "The widget cannot be shared.",
+          "x-by": [
+            "protocol"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "connect off"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "This account does not have Connect (an administrator turned it off, or never on): no name, ticket or challenge is given.",
+          "x-by": [
+            "account service",
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "connect busy"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "Too many new homes got a Connect name this week: try again in a few days.",
+          "x-by": [
+            "account service"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "connect name gone"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "This home's Connect name is freed (on the account site, by an administrator, after 90 days unused) or was never given: turn Connect on again.",
+          "x-by": [
+            "account service",
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "max"
+          ],
+          "properties": {
+            "code": {
+              "const": "connect homes at most"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "max": {
+              "type": "integer"
+            }
+          },
+          "description": "The account has `max` homes on Connect already: remove one on the account site first.",
+          "x-by": [
+            "account service"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "connect challenge too often"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "This name set its certificate's challenge too often today: the home tries again tomorrow.",
+          "x-by": [
+            "account service"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "now"
+          ],
+          "properties": {
+            "code": {
+              "const": "connect clock differs"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "now": {
+              "type": "integer"
+            }
+          },
+          "description": "The home's time is more than two minutes from the account service's; `now` is the service's time, in milliseconds since 1970, to sign once more with.",
+          "x-by": [
+            "account service"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "connect proof refused"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The Connect key's signature does not hold for this call, this name or this connection.",
+          "x-by": [
+            "account service",
+            "relay"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "connect ticket refused"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The ticket is not good: its signature, its claims, its time, or a new ticket for another name or key on an open tunnel.",
+          "x-by": [
+            "relay"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "connect replaced too often"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "This name's tunnel was replaced more than six times in a minute (two homes with one key?): refused for a minute.",
+          "x-by": [
+            "relay"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "replaced"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "A newer tunnel for this name took over, from this home or another with its key: this one is closed.",
+          "x-by": [
+            "relay"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "ticket ended"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The tunnel's ticket ran out without a new one: the tunnel and its connections are closed.",
+          "x-by": [
+            "relay"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "connect certificate not renewed"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The Connect certificate could not be renewed; the home serves the one it has until it ends.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "connect relay unreachable"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The Connect relay could not be reached or refused the tunnel: the home keeps trying.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "mcp address invalid"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "An MCP server's address is not one: it starts with https:// (or http:// for the one address allowed on the home network), with a host and no user or fragment.",
+          "x-by": [
+            "supervisor",
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "mcp address secret"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "An MCP server's address holds a user, a password or a query that may carry a key or token: the key goes on the app's own screen, never in the address.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "mcp key empty"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "An MCP server's key cannot be empty.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "mcp key invalid"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "An MCP server's key is one word, without spaces or control characters, and not too long.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "no mcp server kept"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The home keeps nothing (no key, no home network) for this MCP server.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "mcp unreachable"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The MCP server could not be reached, or did not answer in time.",
+          "x-by": [
+            "supervisor",
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "mcp home network"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The MCP server's address is on the home network, and that address is not allowed for this server.",
+          "x-by": [
+            "supervisor",
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "mcp this machine"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The MCP server's address is the home's own machine: the home never sends there.",
+          "x-by": [
+            "supervisor",
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "mcp not https"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "An MCP server on the internet is reached over https only.",
+          "x-by": [
+            "supervisor",
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "mcp too large"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The MCP server's answer was too large to take.",
+          "x-by": [
+            "supervisor",
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "mcp request refused"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The home did not send the request on: not a request it sends to an MCP server.",
+          "x-by": [
+            "supervisor",
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "mcp needs key"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The MCP server asks for a key (it answered 401 or 403): set one for it, or a new one.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "mcp server error"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "status": {
+              "type": "integer"
+            },
+            "detail": {
+              "type": "string"
+            }
+          },
+          "description": "The MCP server's answer was not what MCP says (or it refused the connection's start); `status` is its HTTP status when it gave one, `detail` its short reason when it gave one.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "no such mcp tool"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The MCP server has no tool by this name, recorded or listed.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "digest"
+          ],
+          "properties": {
+            "code": {
+              "const": "mcp tool changed"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "digest": {
+              "type": "string"
+            }
+          },
+          "description": "The tool is not as the person switched it on: switching it on takes the tool as the server lists it now, which `digest` names.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "not an mcp server"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "This account is not an MCP server.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "mcp needs sign-in"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The MCP server needs you to sign in with its provider, or to sign in again: the sign-in ended (the provider no longer takes it) or was never done.",
+          "x-by": [
+            "supervisor",
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "only via browser"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The account is Via MCP, and this read or action is only Via browser: switch the account to Via browser to use it.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "only via mcp"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The account is Via browser, and this read or action is only Via MCP: switch the account to Via MCP to use it.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "version busy"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The account's version cannot change while an action on it runs: wait until it ends.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "action not asking"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "status": {
+              "type": "string"
+            }
+          },
+          "description": "The action is not waiting on an answer to its server's question (it is `status`).",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "detail"
+          ],
+          "properties": {
+            "code": {
+              "const": "elicitation invalid"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "detail": {
+              "type": "string"
+            }
+          },
+          "description": "The answer does not fit the server's question: `detail` says which field, in English.",
+          "x-by": [
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "mcp other account"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The sign-in is of another account than this one: add it as a new account.",
+          "x-by": [
+            "supervisor",
+            "connection engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "mcp sign-in unsupported"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The MCP server names no way to sign in with its provider (no protected-resource or authorization-server metadata, or one without S256 PKCE): give it a key instead.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "issuer"
+          ],
+          "properties": {
+            "code": {
+              "const": "mcp sign-in needs client"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "issuer": {
+              "type": "string"
+            }
+          },
+          "description": "The provider at `issuer` lets only an app registered with it sign in: create one there (for Google: Personal mode) with Your Canvas's return address, and give its client id and secret.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code",
+            "issuer"
+          ],
+          "properties": {
+            "code": {
+              "const": "mcp client of another server"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "issuer": {
+              "type": "string"
+            }
+          },
+          "description": "Your own app at the provider `issuer` was given for another of your MCP servers. A server signs in with it only once you said it may: start the sign-in again with `shareClient`.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "mcp sign-in refused"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            },
+            "error": {
+              "type": "string"
+            }
+          },
+          "description": "The provider did not sign you in: you cancelled, or it refused the code or the app. `error` is the provider's OAuth error code when it gave one.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "mcp sign-in unknown"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "This code belongs to no sign-in this device started that is still open: it was used, it is older than 15 minutes, or your home restarted. Start the sign-in again.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "mcp sign-in code invalid"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "The text is not a code from Your Canvas's sign-in page, nor its address.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "mcp client invalid"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "A client id is one line of at most 512 characters; a secret is one line of at most 4096.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "code"
+          ],
+          "properties": {
+            "code": {
+              "const": "no mcp client kept"
+            },
+            "kind": {
+              "$ref": "#/$defs/kind"
+            }
+          },
+          "description": "Your home keeps no client of yours for this provider.",
+          "x-by": [
+            "supervisor"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code"],
+          "properties": { "code": { "const": "mail config invalid" }, "kind": { "$ref": "#/$defs/kind" } },
+          "description": "The mail server settings or credentials are not valid.",
+          "x-by": ["supervisor"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code"],
+          "properties": { "code": { "const": "mail auth failed" }, "kind": { "$ref": "#/$defs/kind" } },
+          "description": "The mail server refused the username or password.",
+          "x-by": ["supervisor", "connection engine"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code"],
+          "properties": { "code": { "const": "mail unreachable" }, "kind": { "$ref": "#/$defs/kind" } },
+          "description": "The mail server could not be reached or did not answer in time.",
+          "x-by": ["supervisor", "connection engine"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code"],
+          "properties": { "code": { "const": "mail tls refused" }, "kind": { "$ref": "#/$defs/kind" } },
+          "description": "The mail server did not complete TLS or STARTTLS.",
+          "x-by": ["supervisor", "connection engine"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code"],
+          "properties": { "code": { "const": "mail refused address" }, "kind": { "$ref": "#/$defs/kind" } },
+          "description": "The mail server address is not on the internet.",
+          "x-by": ["supervisor", "connection engine"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code"],
+          "properties": { "code": { "const": "no mail saved" }, "kind": { "$ref": "#/$defs/kind" } },
+          "description": "Your home keeps no mail credentials for this account.",
+          "x-by": ["supervisor"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code"],
+          "properties": { "code": { "const": "mail sign-in code invalid" }, "kind": { "$ref": "#/$defs/kind" } },
+          "description": "The text given is not a code from Your Canvas's sign-in page.",
+          "x-by": ["supervisor"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code"],
+          "properties": { "code": { "const": "mail sign-in unknown" }, "kind": { "$ref": "#/$defs/kind" } },
+          "description": "The code belongs to no mail sign-in this device started that is still open.",
+          "x-by": ["supervisor"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code"],
+          "properties": {
+            "code": { "const": "mail sign-in refused" },
+            "error": { "type": "string", "description": "The provider's OAuth error code, when it gave one." },
+            "kind": { "$ref": "#/$defs/kind" }
+          },
+          "description": "The mail provider did not sign the person in, or did not take the code.",
+          "x-by": ["supervisor"]
+        }
+      ]
+    },
+    "outcome": {
+      "title": "Outcome",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "done"
+            }
+          },
+          "description": "It ran to its end.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "nothing new"
+            }
+          },
+          "description": "Its check found nothing new: no run of its steps or harness.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "count"
+          ],
+          "properties": {
+            "kind": {
+              "const": "first look"
+            },
+            "count": {
+              "type": "integer"
+            }
+          },
+          "description": "Its check looked for the first time and noted `count` items.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "actions"
+          ],
+          "properties": {
+            "kind": {
+              "const": "waiting for you"
+            },
+            "actions": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "It ended before the approval of its `actions`, which still wait.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "cancelled"
+            }
+          },
+          "description": "The person stopped it.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "at limit"
+            }
+          },
+          "description": "It stopped at its limit of turns or time.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "runs"
+          ],
+          "properties": {
+            "kind": {
+              "const": "day limit"
+            },
+            "runs": {
+              "type": "integer"
+            }
+          },
+          "description": "It did not start: the limit of `runs` runs a day that start a harness is reached.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "until"
+          ],
+          "properties": {
+            "kind": {
+              "const": "waiting for limit"
+            },
+            "until": {
+              "type": "integer",
+              "description": "A time in ms."
+            }
+          },
+          "description": "Its harness waits for its limit, back at `until`.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "of"
+          ],
+          "properties": {
+            "kind": {
+              "const": "cut off by a restart"
+            },
+            "of": {
+              "enum": [
+                "engine",
+                "connection engine"
+              ]
+            }
+          },
+          "description": "It was cut off by a restart of `of`.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "sign in again"
+            }
+          },
+          "description": "The harness's sign-in was refused: sign in again.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "harness",
+            "detail"
+          ],
+          "properties": {
+            "kind": {
+              "const": "sign-in not renewed"
+            },
+            "harness": {
+              "enum": [
+                "claude code",
+                "codex",
+                "opencode"
+              ]
+            },
+            "detail": {
+              "type": "string",
+              "description": "What was wrong in English, for developers and the assistant; never the person's words."
+            }
+          },
+          "description": "The harness's sign-in could not be renewed just now.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "no assistant"
+            }
+          },
+          "description": "No assistant is chosen in Settings.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "harness"
+          ],
+          "properties": {
+            "kind": {
+              "const": "harness not signed in"
+            },
+            "harness": {
+              "enum": [
+                "claude code",
+                "codex",
+                "opencode"
+              ]
+            }
+          },
+          "description": "The harness has no sign-in.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "harness"
+          ],
+          "properties": {
+            "kind": {
+              "const": "sign-in wrong address"
+            },
+            "harness": {
+              "enum": [
+                "claude code",
+                "codex",
+                "opencode"
+              ]
+            }
+          },
+          "description": "The harness's sign-in does not fit its settings (a key for another model address, or a subscription with one).",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "harness"
+          ],
+          "properties": {
+            "kind": {
+              "const": "not prepared"
+            },
+            "harness": {
+              "enum": [
+                "claude code",
+                "codex",
+                "opencode"
+              ]
+            }
+          },
+          "description": "The harness is not on this machine yet.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "no model"
+            }
+          },
+          "description": "OpenCode never picks a model itself: choose one in Settings.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "harness",
+            "model"
+          ],
+          "properties": {
+            "kind": {
+              "const": "model not in list"
+            },
+            "harness": {
+              "enum": [
+                "claude code",
+                "codex",
+                "opencode"
+              ]
+            },
+            "model": {
+              "type": "string"
+            }
+          },
+          "description": "The harness has no such model.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "harness",
+            "model",
+            "effort",
+            "efforts"
+          ],
+          "properties": {
+            "kind": {
+              "const": "effort misfit"
+            },
+            "harness": {
+              "enum": [
+                "claude code",
+                "codex",
+                "opencode"
+              ]
+            },
+            "model": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "effort": {
+              "type": "string"
+            },
+            "efforts": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "The model takes other efforts.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "harness",
+            "model",
+            "effort",
+            "detail"
+          ],
+          "properties": {
+            "kind": {
+              "const": "model refused"
+            },
+            "harness": {
+              "enum": [
+                "claude code",
+                "codex",
+                "opencode"
+              ]
+            },
+            "model": {
+              "type": "string"
+            },
+            "effort": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "detail": {
+              "type": "string",
+              "description": "What was wrong in English, for developers and the assistant; never the person's words."
+            }
+          },
+          "description": "The harness could not use the model (with the effort).",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "vm failed"
+            }
+          },
+          "description": "The agent VM could not be started.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "harness error"
+            }
+          },
+          "description": "The harness ended with an error.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "harness no answer"
+            }
+          },
+          "description": "The harness gave no answer.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "harness"
+          ],
+          "properties": {
+            "kind": {
+              "const": "harness no tools"
+            },
+            "harness": {
+              "enum": [
+                "claude code",
+                "codex",
+                "opencode"
+              ]
+            }
+          },
+          "description": "The harness could not connect to the engines' tools.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "harness",
+            "provider"
+          ],
+          "properties": {
+            "kind": {
+              "const": "key refused"
+            },
+            "harness": {
+              "enum": [
+                "claude code",
+                "codex",
+                "opencode"
+              ]
+            },
+            "provider": {
+              "type": "string"
+            }
+          },
+          "description": "The provider refused the harness's key: take in a new one.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "harness",
+            "provider"
+          ],
+          "properties": {
+            "kind": {
+              "const": "no credit"
+            },
+            "harness": {
+              "enum": [
+                "claude code",
+                "codex",
+                "opencode"
+              ]
+            },
+            "provider": {
+              "type": "string"
+            }
+          },
+          "description": "The provider says the key has no credit left.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "harness"
+          ],
+          "properties": {
+            "kind": {
+              "const": "session lost"
+            },
+            "harness": {
+              "enum": [
+                "claude code",
+                "codex",
+                "opencode"
+              ]
+            }
+          },
+          "description": "The harness no longer has what was said before in this conversation: start a new one.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "model not passed"
+            }
+          },
+          "description": "This model speaks an API the engine does not pass on yet: choose another.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "detail"
+          ],
+          "properties": {
+            "kind": {
+              "const": "connection engine refused"
+            },
+            "detail": {
+              "type": "string",
+              "description": "What was wrong in English, for developers and the assistant; never the person's words."
+            }
+          },
+          "description": "The connection engine refused the run (its token, its lists, its session or a tool).",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "engine"
+          ],
+          "properties": {
+            "kind": {
+              "const": "engine unreachable"
+            },
+            "engine": {
+              "enum": [
+                "connection engine",
+                "assistant engine"
+              ]
+            }
+          },
+          "description": "The connection engine could not be reached.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "account"
+          ],
+          "properties": {
+            "kind": {
+              "const": "signed out"
+            },
+            "account": {
+              "type": "string"
+            }
+          },
+          "description": "Signed out of `account`.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "account"
+          ],
+          "properties": {
+            "kind": {
+              "const": "site check"
+            },
+            "account": {
+              "type": "string"
+            }
+          },
+          "description": "A check on the website of `account` waits for the person.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "account"
+          ],
+          "properties": {
+            "kind": {
+              "const": "other account"
+            },
+            "account": {
+              "type": "string"
+            }
+          },
+          "description": "Signed in to another account than `account`.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "operation",
+            "account",
+            "reason"
+          ],
+          "properties": {
+            "kind": {
+              "const": "read failed"
+            },
+            "operation": {
+              "type": "string"
+            },
+            "account": {
+              "type": "string"
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "description": "The read `operation` on `account` did not complete; `reason` the connection engine's.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "account",
+            "operation"
+          ],
+          "properties": {
+            "kind": {
+              "const": "tool changed"
+            },
+            "account": {
+              "type": "string",
+              "description": "The MCP server's account id."
+            },
+            "operation": {
+              "type": "string",
+              "description": "The tool's name."
+            }
+          },
+          "description": "The MCP server changed the tool `operation` since the person switched it on: the run called nothing and waits until the person looks at it in Settings. Not a failure.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "account",
+            "operation"
+          ],
+          "properties": {
+            "kind": {
+              "const": "only via browser"
+            },
+            "account": {
+              "type": "string",
+              "description": "The account id."
+            },
+            "operation": {
+              "type": "string",
+              "description": "The operation id."
+            }
+          },
+          "description": "The account runs Via MCP, and `operation` works only Via browser: switch the account to Via browser to use it.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "operation",
+            "account",
+            "detail"
+          ],
+          "properties": {
+            "kind": {
+              "const": "no list"
+            },
+            "operation": {
+              "type": "string"
+            },
+            "account": {
+              "type": "string"
+            },
+            "detail": {
+              "type": "string",
+              "description": "What was wrong in English, for developers and the assistant; never the person's words."
+            }
+          },
+          "description": "The check's read gave no list, or an item without its id.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "step",
+            "detail"
+          ],
+          "properties": {
+            "kind": {
+              "const": "step stopped"
+            },
+            "step": {
+              "type": "string"
+            },
+            "detail": {
+              "type": "string",
+              "description": "What was wrong in English, for developers and the assistant; never the person's words."
+            }
+          },
+          "description": "The step `step` stopped.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "action",
+            "status"
+          ],
+          "properties": {
+            "kind": {
+              "const": "action not done"
+            },
+            "action": {
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "denied",
+                "expired",
+                "failed",
+                "gone",
+                "uncertain"
+              ]
+            }
+          },
+          "description": "Action `action` was not done: it was `status` (denied, expired, failed, gone or uncertain).",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "task"
+          ],
+          "properties": {
+            "kind": {
+              "const": "task running"
+            },
+            "task": {
+              "type": "string"
+            }
+          },
+          "description": "The task was running already.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "detail"
+          ],
+          "properties": {
+            "kind": {
+              "const": "task invalid"
+            },
+            "detail": {
+              "type": "string",
+              "description": "What was wrong in English, for developers and the assistant; never the person's words."
+            }
+          },
+          "description": "The task's steps no longer fit.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "detail"
+          ],
+          "properties": {
+            "kind": {
+              "const": "settings invalid"
+            },
+            "detail": {
+              "type": "string",
+              "description": "What was wrong in English, for developers and the assistant; never the person's words."
+            }
+          },
+          "description": "The harness's kept settings cannot be read.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "detail"
+          ],
+          "properties": {
+            "kind": {
+              "const": "failed"
+            },
+            "detail": {
+              "type": "string",
+              "description": "What was wrong in English, for developers and the assistant; never the person's words."
+            }
+          },
+          "description": "Anything else that ended it; `detail` in the engine's words.",
+          "x-by": [
+            "assistant engine"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind"
+          ],
+          "properties": {
+            "kind": {
+              "const": "internal"
+            }
+          },
+          "description": "Something went wrong inside the engine.",
+          "x-by": [
+            "assistant engine"
+          ]
+        }
+      ]
+    },
+    "kind": {
+      "enum": [
+        "bad request",
+        "invalid",
+        "not found",
+        "refused",
+        "unavailable",
+        "internal"
+      ],
+      "description": "Beside the code in the assistant engine's refusals: its kind of refusal, for a program."
+    },
+    "reason": {
+      "title": "Reason",
+      "description": "Why a read failed (ReadResult.reason, a test's reason) or an action was not done (Action.reason): a closed list. The client words it per code in the person's language; `detail` beside it stays English, for the log and the assistant. Any other cause is `error`. `x-class` says what it means for the person: transient (it may work next time), the site changed (the source needs a fix), or the person's step (only they can set it right).",
+      "oneOf": [
+      { "const": "signed-out", "description": "The site does not show the account as signed in: sign in again.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "other-account", "description": "The site shows another account than this one.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "challenge", "description": "The site shows a robot check, which the engine never solves.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "incomplete", "description": "The page did not finish loading, or went elsewhere, before the step could be done.", "x-by": ["connection engine"], "x-class": "transient" },
+      { "const": "refused-request", "description": "After the acting click the page sent something new once the acting window had closed, and it was refused: the action may or may not have happened.", "x-by": ["connection engine"], "x-class": "transient" },
+      { "const": "outside-origins", "description": "The page or the address went outside the addresses the source may reach.", "x-by": ["connection engine"], "x-class": "the site changed" },
+      { "const": "missing-value", "description": "The page or the answer lacked a value the operation needs, or the result did not fit its output.", "x-by": ["connection engine"], "x-class": "the site changed" },
+      { "const": "closed-shadow-root", "description": "The page keeps a part closed to the engine, so the step could not be done.", "x-by": ["connection engine"], "x-class": "the site changed" },
+      { "const": "moved", "description": "An open source's address answered that it moved.", "x-by": ["connection engine"], "x-class": "the site changed" },
+      { "const": "refused-address", "description": "An open source's address was refused: one the engine never reaches.", "x-by": ["connection engine"], "x-class": "the site changed" },
+      { "const": "too-many-redirects", "description": "An open source's address sent the engine on too many times.", "x-by": ["connection engine"], "x-class": "the site changed" },
+      { "const": "too-large", "description": "An open source's answer, or a mail to forward, was too large.", "x-by": ["connection engine"], "x-class": "the site changed" },
+      { "const": "too-slow", "description": "An open source did not answer in time.", "x-by": ["connection engine"], "x-class": "transient" },
+      { "const": "unreachable", "description": "The site or the MCP server could not be reached.", "x-by": ["connection engine"], "x-class": "transient" },
+      { "const": "service-error", "description": "An open source, or a site's page, answered with an error.", "x-by": ["connection engine"], "x-class": "transient" },
+      { "const": "rate-limited", "description": "The site answered that it gets too many requests (429, or 503 with a time to wait). The engine reads and acts on that source more slowly for a while.", "x-by": ["connection engine"], "x-class": "transient" },
+      { "const": "not-data", "description": "An open source's answer was not the data it says it gives.", "x-by": ["connection engine"], "x-class": "the site changed" },
+      { "const": "read-back", "description": "Before the click, the page showed another value than the one approved, or before an MCP call, the server's item had another value (an MCP operation's readBack), so it was not sent. `reasonInput` names that input when one is known.", "x-by": ["connection engine"], "x-class": "the site changed" },
+      { "const": "not-confirmed", "description": "The click was made, and the read that confirms it failed: it may or may not have happened.", "x-by": ["connection engine"], "x-class": "transient" },
+      { "const": "error", "description": "Something went wrong inside the engine during the run.", "x-by": ["connection engine"], "x-class": "transient" },
+      { "const": "engine-restarted", "description": "The engine restarted while the action ran: it may or may not have happened.", "x-by": ["connection engine"], "x-class": "transient" },
+      { "const": "changed", "description": "The operation, or an MCP server's tool, is no longer the one that was approved.", "x-by": ["connection engine"], "x-class": "the site changed" },
+      { "const": "removed", "description": "The account was removed before the action was approved.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "action off", "description": "The action was switched off for this account after it was asked for.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "grant ended", "description": "The action no longer runs Without asking, so it did not run.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "source withdrawn", "description": "The source was withdrawn from the gallery while the action waited.", "x-by": ["connection engine"], "x-class": "the site changed" },
+      { "const": "tool-error", "description": "The MCP server's tool answered that it failed: it may have done part of it.", "x-by": ["connection engine"], "x-class": "transient" },
+      { "const": "refused", "description": "The engine did not send the call on: it was no longer allowed when it was about to go.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "refused-call", "description": "The MCP server did not run the call.", "x-by": ["connection engine"], "x-class": "transient" },
+      { "const": "timeout", "description": "The MCP server did not answer the call in time: it may or may not have run it.", "x-by": ["connection engine"], "x-class": "transient" },
+      { "const": "server-error", "description": "The MCP server answered the call with an error, or not as MCP says.", "x-by": ["connection engine"], "x-class": "transient" },
+      { "const": "mcp address invalid", "description": "The MCP server's address is not one the home sends to.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "mcp unreachable", "description": "The way to the MCP server broke, or it did not answer in time.", "x-by": ["connection engine"], "x-class": "transient" },
+      { "const": "mcp home network", "description": "The MCP server's address is on the home network, and that address is not allowed for this server.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "mcp this machine", "description": "The MCP server's address is the home's own machine: the home never sends there.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "mcp not https", "description": "An MCP server on the internet is reached over https only.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "mcp too large", "description": "The MCP server's answer was too large to take.", "x-by": ["connection engine"], "x-class": "the site changed" },
+      { "const": "mcp request refused", "description": "The home did not send the request on: not a request it sends to an MCP server.", "x-by": ["connection engine"], "x-class": "the site changed" },
+      { "const": "mcp needs key", "description": "The MCP server asks for a key: set one for it, or a new one.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "mcp needs sign-in", "description": "The MCP server needs the person to sign in with its provider again.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "mcp server error", "description": "The MCP server's answer was not what MCP says.", "x-by": ["connection engine"], "x-class": "transient" },
+      { "const": "mcp account unclear", "description": "The server's sign-in holds no workspace, or more than one and none is chosen: choose one in Settings.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "only via browser", "description": "The account is Via MCP, and this read or action is only Via browser.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "only via mcp", "description": "The account is Via browser, and this read or action is only Via MCP.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "mcp other account", "description": "The MCP sign-in is of another account than this one: nothing was sent.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "mcp asks", "description": "During a read the MCP server asked a plain yes-or-no question, and the person has not allowed such questions for this account: the read stopped. Its question is the account's readQuestions; PUT /accounts/{id}/read-questions allows them.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "mcp elicitation", "description": "The MCP server asked the person something, and it was not answered: a read never waits for a person (a plain yes-or-no question there is `mcp asks`), and an action's question was declined, cancelled or left five minutes. The engine sent nothing more.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "mail auth failed", "description": "The mail server refused the account's username or password.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "mail needs sign-in", "description": "The mail account has no saved credentials on the host or needs to sign in again.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "mail unreachable", "description": "The mail server could not be reached or did not answer in time.", "x-by": ["connection engine"], "x-class": "transient" },
+      { "const": "mail tls refused", "description": "The mail server did not complete TLS or STARTTLS.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "mail refused address", "description": "The mail server address is not on the public internet.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "mail not found", "description": "The message was not found in the mailbox.", "x-by": ["connection engine"], "x-class": "transient" },
+      { "const": "mail stale", "description": "The mailbox UIDVALIDITY changed since the message was listed.", "x-by": ["connection engine"], "x-class": "transient" },
+      { "const": "mail mismatch", "description": "The message's sender, subject or reply target did not match what was approved.", "x-by": ["connection engine"], "x-class": "the site changed" },
+      { "const": "mail no archive", "description": "The mailbox has no Archive folder advertised or configured.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "mail folder missing", "description": "The destination folder does not exist or cannot hold mail.", "x-by": ["connection engine"], "x-class": "the person's step" },
+      { "const": "mail bad charset", "description": "The mail server does not support UTF-8 search.", "x-by": ["connection engine"], "x-class": "the site changed" },
+      { "const": "mail unsupported", "description": "The mail server lacks a required extension (such as MOVE/UIDPLUS or SMTPUTF8).", "x-by": ["connection engine"], "x-class": "the site changed" }
+      ]
+    }
+  }
+}

@@ -1,0 +1,5 @@
+{ "label": "Reply",
+  "view": { "type": "col", "gap": "sm",
+    "children": [{ "type": "text", "role": "head", "value": { "$result": "json.subject" }, "lines": 3 },
+      { "type": "text", "role": "meta", "value": { "$result": "json.from" }, "lines": 2 },
+      { "type": "button", "text": "Reply" }] }, "size": "wide" }

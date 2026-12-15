@@ -1,0 +1,17 @@
+{
+  "id": "exchange-rates",
+  "name": "Euro exchange rates",
+  "category": "money",
+  "kind": "open",
+  "operationOrigins": [
+    "https://data-api.ecb.europa.eu"
+  ],
+  "credit": {
+    "text": "Source: ECB Data Portal (European Central Bank)",
+    "licence": "https://www.ecb.europa.eu/services/disclaimer/html/index.en.html"
+  },
+  "pacing": {
+    "minIntervalMs": 1000,
+    "minRefetchMs": 3600000
+  }
+}

@@ -1,0 +1,15 @@
+{ "steps": [
+    { "id": "forecast", "account": "<the weather's account>", "operation": "forecast.hours", "input": { "lat": 52.09, "lon": 5.12 } },
+    { "id": "days", "list": {
+        "from": [{ "$from": "forecast", "items": "hours" }],
+        "group": { "by": "at", "per": "day" },
+        "totals": { "rain": { "sum": "rain" } },
+        "orderBy": { "field": "key", "dir": "asc" },
+        "limit": 7 } }
+  ],
+  "tile": { "label": "Rain", "sub": "per day",
+    "view": { "type": "col", "gap": "sm",
+      "children": [{ "type": "bars", "items": { "$from": "days", "path": "items" },
+          "value": { "$item": "rain", "as": "number", "unit": "millimeter" },
+          "label": { "$item": "key", "as": "time" }, "labels": true, "tone": { "hi": { "field": "rain", "above": 5 } },
+          "grow": true }] } } }

@@ -1,0 +1,18 @@
+{
+  "id": "mortgage-rate",
+  "name": "Mortgage rate",
+  "category": "money",
+  "kind": "open",
+  "countries": ["NL"],
+  "operationOrigins": [
+    "https://data-api.ecb.europa.eu"
+  ],
+  "credit": {
+    "text": "Source: ECB Data Portal (European Central Bank)",
+    "licence": "https://www.ecb.europa.eu/services/disclaimer/html/index.en.html"
+  },
+  "pacing": {
+    "minIntervalMs": 1000,
+    "minRefetchMs": 21600000
+  }
+}

@@ -1,0 +1,5 @@
+{ "label": "Groceries", "size": "small",
+  "view": { "type": "repeat", "items": { "$from": "list", "path": "items" }, "gap": "sm", "fill": true, "more": "{n} more", "empty": "Nothing on the list",
+    "item": { "type": "check", "value": { "$item": "what" }, "done": { "$item": "done" } } },
+  "sample": { "list": { "items": [ { "what": "Oat milk", "done": true }, { "what": "Pindakaas (big jar)", "done": false }, { "what": "Tulips for Marieke", "done": false },
+    { "what": "Batteries AA", "done": false }, { "what": "Coffee beans", "done": false } ] } } }

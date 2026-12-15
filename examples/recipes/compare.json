@@ -1,0 +1,7 @@
+{ "label": "Markets", "size": "wide",
+  "view": { "type": "repeat", "items": { "$from": "markets", "path": "items" }, "columns": 3, "fill": true,
+    "item": { "type": "col", "gap": "xs", "children": [
+      { "type": "text", "role": "kicker", "lines": 1, "value": { "$item": "name" } },
+      { "type": "text", "role": "head", "value": { "$item": "value", "as": "number" } },
+      { "type": "delta", "value": { "$item": "change", "as": "number", "unit": "percent" } } ] } },
+  "sample": { "markets": { "items": [ { "name": "AEX", "value": 912.4, "change": 0.8 }, { "name": "DAX", "value": 19870, "change": -0.3 }, { "name": "S&P 500", "value": 6012, "change": 0.4 } ] } } }

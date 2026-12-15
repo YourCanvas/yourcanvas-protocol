@@ -1,0 +1,10 @@
+{
+  "id": "air-quality",
+  "name": "Air quality",
+  "category": "weather",
+  "kind": "open",
+  "countries": ["NL"],
+  "operationOrigins": ["https://api.luchtmeetnet.nl"],
+  "credit": { "text": "Air quality from Luchtmeetnet (www.luchtmeetnet.nl)", "licence": "https://creativecommons.org/licenses/by-nd/4.0/" },
+  "pacing": { "minIntervalMs": 3000, "minRefetchMs": 1800000 }
+}

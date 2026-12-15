@@ -1,0 +1,1702 @@
+{
+  "$id": "https://yourcanvas.ai/schemas/assistant-engine/interface.json",
+  "title": "The assistant engine's interface",
+  "description": "Every command of the engine's socket: its input and the data of its answer, as JSON Schema (draft-07); every event of the stream. docs/interface.md says how a request and an answer travel. The engine checks each input against its schema; the tests check each answer's data against its schema. A command marked `x-host` is for the host (the supervisor) alone: a device may send every other command through the front door, and never one of those.",
+  "$defs": {
+    "time": { "type": "integer", "description": "Milliseconds since 1970, UTC." },
+    "harness": { "enum": ["claude code", "codex", "opencode"] },
+    "personName": { "type": ["string", "null"], "minLength": 1, "maxLength": 40, "pattern": "^\\S(.*\\S)?$", "description": "What the person wants to be called, on one line, trimmed; null when none is set." },
+    "signsIn": { "enum": ["claude code", "codex", "opencode"], "description": "A harness with a sign-in of its own to run in an agent VM: Claude Code's and Codex's subscription, OpenCode's account with an OpenCode Go subscription (a device code). OpenCode also takes a key, with sign-in.take, and without either runs on OpenCode's own free models." },
+    "signInVm": {
+      "type": "object", "additionalProperties": false,
+      "description": "One harness sign-in in a throw-away agent VM, as a person's device follows it. Nothing the harness prints is in it but the link and the one-time code; never a token.",
+      "required": ["harness", "state", "link", "code", "asksForCode", "startedAt", "endsAt", "reason"],
+      "properties": {
+        "harness": { "$ref": "#/$defs/signsIn" },
+        "state": { "enum": ["starting", "waiting for you", "signing in", "done", "refused", "timed out", "cancelled"] },
+        "link": { "type": ["string", "null"], "description": "The address to open, as the harness printed it; null once it ended." },
+        "code": { "type": ["string", "null"], "description": "The one-time code to type on that page, where the harness shows one (Codex, OpenCode); null otherwise." },
+        "asksForCode": { "type": "boolean", "description": "Whether the harness wants a code pasted back with sign-in.answer (Claude Code: the code its last page shows)." },
+        "startedAt": { "$ref": "#/$defs/time" },
+        "endsAt": { "$ref": "#/$defs/time", "description": "When the engine gives up waiting for the person." },
+        "reason": { "oneOf": [{ "type": "null" }, { "$ref": "codes.json#/$defs/coded" }], "description": "Why it ended other than done, as a code with its values (codes.json)." }
+      }
+    },
+    "provider": { "enum": ["anthropic", "openai", "openrouter", "go"], "description": "The API a sign-in's model calls speak, and whose vendor answers them: Anthropic, OpenAI (ChatGPT's address for Codex), OpenRouter, OpenCode Go (go)." },
+    "assistantIn": {
+      "type": "object", "additionalProperties": false, "required": ["harness"],
+      "description": "An assistant: its harness (later an account takes its place), and a model and an effort by their own names from the harness's list (models.list); without them, the harness's own. A model typed by hand (`typed`) is not checked against the list, nor its effort.",
+      "properties": { "harness": { "$ref": "#/$defs/harness" }, "model": { "$ref": "#/$defs/modelName" }, "effort": { "$ref": "#/$defs/modelName" }, "typed": { "type": "boolean" } }
+    },
+    "assistant": {
+      "type": "object", "additionalProperties": false, "required": ["harness", "model", "effort", "typed"],
+      "properties": {
+        "harness": { "$ref": "#/$defs/harness" },
+        "model": { "type": ["string", "null"], "description": "null: the harness's own choice." },
+        "effort": { "type": ["string", "null"], "description": "null: the harness's own." },
+        "typed": { "type": "boolean", "description": "The model was typed by hand: not from the list." }
+      }
+    },
+    "choice": {
+      "type": "object", "additionalProperties": false, "required": ["model", "effort", "typed"],
+      "description": "A harness's own choice of model and effort, which every run on it asks for; null for the harness's own.",
+      "properties": {
+        "model": { "type": ["string", "null"], "description": "null: the harness's own choice." },
+        "effort": { "type": ["string", "null"], "description": "null: the harness's own." },
+        "typed": { "type": "boolean", "description": "The model was typed by hand: not from the list." }
+      }
+    },
+    "canRun": {
+      "type": "object", "required": ["canRun", "why", "until", "held"],
+      "properties": {
+        "canRun": { "type": ["boolean", "null"], "description": "Whether it can run now: signed in, its sign-in not refused, not waiting for its limit. null for the default while there is none." },
+        "why": { "enum": [null, "not prepared", "harness not signed in", "harness sign-in refused", "no model", "waits for limit"], "description": "Why not, as a code of codes.json: not on this machine yet, not signed in, its sign-in refused, no model chosen (OpenCode, which never picks one itself), waiting for its limit." },
+        "until": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/time" }], "description": "Until when it cannot run, where that is known: its limit's time." },
+        "held": { "type": "integer", "minimum": 0, "description": "How many tasks' runs it holds now: of the tasks that would go to it, those with a run owed or due." }
+      }
+    },
+    "default": {
+      "type": "object", "additionalProperties": false, "required": ["harness", "cannotRun", "switchTo", "changedAt", "following", "canRun", "why", "until", "held", "other", "harnesses"],
+      "properties": {
+        "harness": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/harness" }], "description": "The default assistant's harness; null while there is none, when runs that start a harness hold (\"choose your assistant in Settings\")." },
+        "cannotRun": { "enum": ["wait", "switch"], "description": "When the default cannot run (not signed in, its sign-in refused, waiting for its limit, its model refused by the vendor): wait and say so, or go to switchTo." },
+        "switchTo": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/harness" }] },
+        "changedAt": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/time" }], "description": "When it was set; null while none is set." },
+        "following": {
+          "type": "object", "additionalProperties": false, "required": ["tasks", "conversations"],
+          "properties": {
+            "tasks": { "type": "integer", "minimum": 0, "description": "The tasks that start a harness and are not pinned: they run on the default." },
+            "conversations": { "type": "object", "description": "Per harness, its conversations: each keeps its harness, and its messages take that harness's choice." }
+          }
+        },
+        "canRun": { "$ref": "#/$defs/canRun/properties/canRun" },
+        "why": { "$ref": "#/$defs/canRun/properties/why" },
+        "until": { "$ref": "#/$defs/canRun/properties/until" },
+        "held": { "$ref": "#/$defs/canRun/properties/held" },
+        "other": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assistant" }], "description": "While the default cannot run, the other harness that could run now in its place, with its choice: switchTo, else the first that can; null when none can, or the default can run." },
+        "harnesses": {
+          "type": "object", "description": "Every harness the engine knows, by its name, with its own choice of model and effort (harness.choose) and whether it can run now.",
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false, "required": ["model", "effort", "typed", "canRun", "why", "until", "held"],
+            "properties": {
+              "model": { "$ref": "#/$defs/choice/properties/model" }, "effort": { "$ref": "#/$defs/choice/properties/effort" }, "typed": { "$ref": "#/$defs/choice/properties/typed" },
+              "canRun": { "type": "boolean" }, "why": { "$ref": "#/$defs/canRun/properties/why" }, "until": { "$ref": "#/$defs/canRun/properties/until" }, "held": { "$ref": "#/$defs/canRun/properties/held" }
+            }
+          }
+        }
+      }
+    },
+    "pin": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assistant" }], "description": "The assistant the person pinned the task to; null: it follows the default. A model or effort null in it is its harness's choice at the moment it runs." },
+    "modelName": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/@\\[\\]-]{0,99}$", "description": "A model's or an effort's own name, as the harness takes it." },
+    "kind": { "enum": ["fixed run", "one question", "agent run"] },
+    "name": { "type": "string", "minLength": 1, "description": "A task's name." },
+    "id": { "type": "integer", "minimum": 1 },
+    "task": { "$ref": "task.schema.json" },
+    "flows": {
+      "type": "array",
+      "description": "A task's flows: what a step on one account takes from a step on another, each once, in the order of the steps. A task with flows is saved only with them accepted.",
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["from", "to"],
+        "properties": {
+          "from": {
+            "type": "object", "additionalProperties": false, "required": ["account", "operation", "path"],
+            "properties": { "account": { "type": "string" }, "operation": { "type": "string" }, "path": { "type": "string", "description": "The dotted path in that step's output; \"items[].from\" for a field of each item of the list at items." } }
+          },
+          "to": {
+            "type": "object", "additionalProperties": false, "required": ["account", "operation", "input"],
+            "properties": { "account": { "type": "string" }, "operation": { "type": "string" }, "input": { "type": "string", "description": "Where the value goes in the step's input, as a dotted path." } }
+          }
+        }
+      }
+    },
+    "accepted": { "$ref": "#/$defs/flows", "description": "The flows the person was shown and accepts. Needed when the task has flows that the task as it is now has not; refused when they are not the task's." },
+    "error": {
+      "description": "A refusal: its kind, for a program; for the client either its `code` with that code's values (codes.json), which the client words in the person's language, or for a refusal no screen meets (a program's mistake) `message`, in the engine's English.",
+      "oneOf": [
+        { "allOf": [{ "$ref": "codes.json#/$defs/coded" }], "required": ["kind", "code"] },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "message"], "properties": { "kind": { "$ref": "#/$defs/errorKind" }, "message": { "type": "string", "description": "In English, for developers." } } }
+      ]
+    },
+    "errorKind": { "enum": ["bad request", "invalid", "not found", "refused", "unavailable", "internal"] },
+    "outcome": { "oneOf": [{ "type": "null" }, { "$ref": "codes.json#/$defs/outcome" }], "description": "How a run ended (codes.json, `outcome`): its `kind` and the values its words need; null while it goes on." },
+    "last": {
+      "description": "The task's latest run that ended; null when none has.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object", "additionalProperties": false, "required": ["run", "at", "outcome", "ok"],
+          "properties": {
+            "run": { "$ref": "#/$defs/id" }, "at": { "$ref": "#/$defs/time", "description": "When it ended." }, "outcome": { "$ref": "codes.json#/$defs/outcome" },
+            "ok": { "type": "boolean", "description": "false when it failed; one its check ended, or that ended waiting for the person, is ok." }
+          }
+        }
+      ]
+    },
+    "running": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }], "description": "The task's run that goes on now; null when none does." },
+    "waiting": {
+      "description": "What the task waits for now, the first that holds: an approval its run going on asked for (`approval`, the connection engine's id of the action); its run's turn behind another on its harness (`harness`); and for a task that is on and starts a harness: its harness's limit (`limit`, until when where known), a sign-in of its harness (`sign-in`: none, or refused), or an assistant chosen in Settings (`assistant`). null when it waits for nothing.",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "object", "additionalProperties": false, "required": ["for", "run", "action"], "properties": { "for": { "const": "approval" }, "run": { "$ref": "#/$defs/id" }, "action": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["for", "run", "harness"], "properties": { "for": { "const": "harness" }, "run": { "$ref": "#/$defs/id" }, "harness": { "$ref": "#/$defs/harness" } } },
+        { "type": "object", "additionalProperties": false, "required": ["for", "harness", "until"], "properties": { "for": { "const": "limit" }, "harness": { "$ref": "#/$defs/harness" }, "until": { "type": ["integer", "null"] } } },
+        { "type": "object", "additionalProperties": false, "required": ["for", "harness"], "properties": { "for": { "const": "sign-in" }, "harness": { "$ref": "#/$defs/harness" } } },
+        { "type": "object", "additionalProperties": false, "required": ["for"], "properties": { "for": { "const": "assistant" } } }
+      ]
+    },
+    "paused": { "enum": [null, "by hand", "on no canvas"], "description": "Why the task is off: switched off by hand, or its tiles are on no canvas (in the Library only; putting one on a canvas switches it on). null while it is on." },
+    "switchReason": { "enum": ["not prepared", "harness not signed in", "harness sign-in refused", "no model", "waits for limit", "model refused"], "description": "Why the default could not run it, as a code of codes.json: as canRun's why, or `model refused` when it could not use the model or effort." },
+    "next": { "type": ["integer", "null"], "description": "When the task runs next on its schedule (ms); null for a task by hand or off." },
+    "action": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "run", "account", "operation", "expiresAt", "status", "askedAt", "statusAt"],
+      "description": "An action a run asked for, as this engine follows it; never its input.",
+      "properties": {
+        "id": { "type": "string", "description": "The connection engine's id of the action." },
+        "run": { "$ref": "#/$defs/id" },
+        "account": { "type": "string" },
+        "operation": { "type": "string" },
+        "expiresAt": { "$ref": "#/$defs/time" },
+        "status": { "enum": ["pending", "running", "asking", "denied", "expired", "done", "failed", "uncertain", "gone"], "description": "pending: waiting for the person's approval; asking: running, its MCP server waits on the person's answer; gone: the connection engine no longer has it." },
+        "askedAt": { "type": "integer" },
+        "statusAt": { "type": ["integer", "null"], "description": "When the engine last saw its status change; null while it never did." }
+      }
+    },
+    "run": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "task", "trigger", "kind", "startedAt", "endedAt", "outcome", "operations", "approvals", "addresses", "lessShielded", "toolsLeft", "check", "dueAt", "missed", "dueTimes", "turns", "harness", "switchedFrom", "model", "effort", "answeredBy", "effortSent", "queued", "queuedAt", "harnessAt", "limitNearly", "notesChanged", "resultSet"],
+      "description": "One run as the log keeps it: never content, never a token.",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "task": { "type": "string" },
+        "trigger": { "enum": ["person", "schedule"] },
+        "kind": { "$ref": "#/$defs/kind" },
+        "startedAt": { "$ref": "#/$defs/time" },
+        "endedAt": { "type": ["integer", "null"] },
+        "outcome": { "$ref": "#/$defs/outcome" },
+        "operations": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["operation", "outcome"],
+            "properties": { "account": { "type": "string" }, "operation": { "type": "string" }, "outcome": { "type": "string", "description": "verified, failed, asked, answered, refused or no answer." } }
+          }
+        },
+        "approvals": { "type": "array", "items": { "$ref": "#/$defs/action" } },
+        "addresses": {
+          "type": "array",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["host", "port", "allowed"],
+            "properties": { "host": { "type": "string" }, "port": { "type": "integer" }, "allowed": { "type": "boolean" }, "forwarded": { "const": true } }
+          }
+        },
+        "lessShielded": { "type": "array", "items": { "type": "string" }, "description": "The person's settings that made the run less shielded, by name." },
+        "toolsLeft": { "type": "array", "items": { "type": "string" } },
+        "check": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object", "additionalProperties": false, "required": ["items"],
+              "properties": { "items": { "type": "integer" }, "new": { "type": "integer" }, "changed": { "type": "integer" }, "matches": { "type": "integer" } }
+            }
+          ]
+        },
+        "dueAt": { "type": ["integer", "null"], "description": "For a run the schedule started: the earliest time it was due for." },
+        "missed": { "type": "integer" },
+        "dueTimes": { "type": "integer" },
+        "turns": { "type": ["integer", "null"] },
+        "model": { "type": ["string", "null"], "description": "The model the run asked its harness for, by its own name; null for the harness's own." },
+        "effort": { "type": ["string", "null"], "description": "The effort the run asked its harness for, by the model's own name; null for the harness's own." },
+        "answeredBy": { "type": ["string", "null"], "description": "The model that answered, where the harness's stream names it (Claude Code's does, Codex's does not)." },
+        "harness": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/harness" }], "description": "The harness it went to; null for a fixed run, or one that held before it had one." },
+        "switchedFrom": {
+          "oneOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["harness", "reason"], "properties": { "harness": { "$ref": "#/$defs/harness" }, "reason": { "$ref": "#/$defs/switchReason" } } }],
+          "description": "The default's harness it went in place of, and why that one could not run; null when it went to its own."
+        },
+        "effortSent": { "type": ["string", "null"], "description": "The efforts its model calls carried, as the forwarder read them; one that differs from `effort` is said in the outcome." },
+        "queued": { "type": ["integer", "null"], "description": "How long it waited for its harness, in ms." },
+        "queuedAt": { "type": ["integer", "null"], "description": "When it began to wait for its harness." },
+        "harnessAt": { "type": ["integer", "null"], "description": "When its turn on its harness came." },
+        "limitNearly": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/harness" }] },
+        "notesChanged": { "type": "boolean" },
+        "resultSet": { "type": "boolean" }
+      }
+    },
+    "result": {
+      "type": "object", "additionalProperties": false, "required": ["task", "run", "at", "markdown"],
+      "properties": { "task": { "type": "string" }, "run": { "$ref": "#/$defs/id" }, "at": { "$ref": "#/$defs/time" }, "markdown": { "type": "string" }, "json": {} }
+    },
+    "settingValues": {
+      "type": "object", "minProperties": 1, "maxProperties": 8, "propertyNames": { "pattern": "^[a-z][a-z0-9-]{0,29}$" },
+      "additionalProperties": { "description": "A setting's value, as it is: a text, a list of texts, a number, an option's value, or true or false." },
+      "description": "Values of a task's settings (task.schema.json, settings), by their names."
+    },
+    "proposal": {
+      "type": "object", "additionalProperties": false, "required": ["id", "change", "name", "from", "at", "tile", "options", "widget", "suggestion", "changedFields", "flows", "settings"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "settings": {
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/settingValues" }],
+          "description": "For a change of settings only (change \"settings\"): the new value of each setting it changes, by its name; at the yes they are taken as task.settings takes them, and nothing else of the task changes. The person sees what changes against the task's settings as they are (a list's added and removed items). null for any other."
+        },
+        "change": { "enum": ["new", "change", "settings", "off", "remove"] },
+        "name": { "type": "string", "description": "The task it is about." },
+        "task": { "$ref": "#/$defs/task", "description": "The task as proposed, for a new task or a change." },
+        "tile": {
+          "description": "For a new task, the tile that shows it: as tileGiven, its task the proposed one, and size, the named size it comes at on each canvas (square when left out); made and placed when the person says yes. For a change to a tile (widget), its new tile, its task the proposed one. null otherwise, and when it offers options.",
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/proposedTile" }]
+        },
+        "options": {
+          "description": "Two or three tiles to choose from for a new task, each a different idea drawn on the same data, with one line on why; the person's yes names one (proposal.yes option). null when it offers one tile or none.",
+          "oneOf": [{ "type": "null" }, { "type": "array", "minItems": 2, "maxItems": 3, "items": { "type": "object", "additionalProperties": false, "required": ["tile", "why"], "properties": { "tile": { "$ref": "#/$defs/proposedTile" }, "why": { "type": "string", "maxLength": 120, "description": "One line on what this one is good for." } } } }]
+        },
+        "suggestion": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/suggestion" }], "description": "For an idea the assistant suggests for a widget that stands on a canvas (`suggest_changes`, after the person added it): what it is in a few words and one line why; it is a change to that widget (widget), tried with proposal.run and taken with proposal.yes like any. null for any other." },
+        "widget": { "type": ["integer", "null"], "description": "The tile it changes, by its id: at the yes its tile becomes the proposal's and its task the proposed one (new, or a change that may leave the task as it is), on the canvases it stands on; no canvas is named. null for any other." },
+        "from": {
+          "type": "object", "additionalProperties": false, "required": ["task", "run"],
+          "properties": { "task": { "type": "string" }, "run": { "$ref": "#/$defs/id" } }
+        },
+        "at": { "$ref": "#/$defs/time" },
+        "changedFields": { "type": ["array", "null"], "items": { "type": "string" }, "description": "For a change: the task's fields it changes, against the task as it is now; null for another change, or when the task is not there now." },
+        "flows": { "oneOf": [{ "$ref": "#/$defs/flows" }, { "type": "null" }], "description": "The proposed task's flows, for a new task or a change; null for another change." }
+      }
+    },
+    "suggestion": {
+      "type": "object", "additionalProperties": false, "required": ["title", "why"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 60, "description": "The idea in a few words, in the person's language: \"Tell me when someone waits 3 days\"." },
+        "why": { "type": "string", "minLength": 1, "maxLength": 120, "description": "One line on what it changes: \"A notice on your phone, once per client\"." }
+      }
+    },
+    "queued": {
+      "type": "object", "additionalProperties": false, "required": ["run", "task", "kind", "harness", "startedAt", "queuedAt"],
+      "properties": {
+        "run": { "$ref": "#/$defs/id" },
+        "task": { "type": "string" },
+        "kind": { "$ref": "#/$defs/kind" },
+        "harness": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/harness" }], "description": "The harness it has or waits for; null for a run that has not reached its harness's queue (a fixed run, a check under way)." },
+        "startedAt": { "$ref": "#/$defs/time" },
+        "queuedAt": { "type": ["integer", "null"] }
+      }
+    },
+    "conversation": {
+      "type": "object", "additionalProperties": false, "required": ["id", "harness", "title", "startedAt", "lastAt", "messages", "running"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "harness": { "$ref": "#/$defs/harness" },
+        "title": { "type": ["string", "null"] },
+        "startedAt": { "$ref": "#/$defs/time" },
+        "lastAt": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/time" }], "description": "When the person sent its newest message; null before the first." },
+        "messages": { "type": "integer", "minimum": 0, "description": "How many messages the person sent in it." },
+        "running": { "type": ["integer", "null"], "description": "The run that answers its latest message while that goes on; null otherwise." },
+        "waiting": { "$ref": "#/$defs/waitingMessage", "description": "The message the person sent while it answered another, waiting to run as its next turn. Left out when none waits." }
+      }
+    },
+    "waitingMessage": {
+      "type": "object", "additionalProperties": false, "required": ["text", "sentAt", "widgets"],
+      "description": "A message the person sent while the conversation answered another (one at most): it runs as the conversation's next turn once that answer ends, also when it was stopped, before any turn the engine starts on its own (after an action settled, after a widget was added), unless the person takes it back (conversation.take-back). It is kept across a restart of the engine: one that waited behind a turn the restart cut off runs once the engine is up, so a conversation never sits idle with a message waiting. The assistant is told that the person wrote it before seeing the answer it waited behind, so when that answer asked a question (`ask_question`), the message is not the answer to it.",
+      "properties": {
+        "text": { "type": "string", "description": "What the person wrote." },
+        "sentAt": { "$ref": "#/$defs/time" },
+        "widgets": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "The tiles it is about, in their order (as conversation.send took them); [] for none. They are drawn as they were when it was sent." }
+      }
+    },
+    "part": {
+      "description": "A part of an answer, as the harness gave it: its text, or a tool call. A tool call names the tool, and for the engines' tools the engine; for the connection engine's `run_read` and `ask_action` the operation and the account where they are the connection engine's own ids; never what the tool was given. And as the engine put it there: a question the assistant asked (`ask_question`), the action an `ask_action` made, by the connection engine's id (the approval itself is the connection engine's, as the Approvals screen shows it), and the task proposal a `propose_task` made, by its id (also each idea `suggest_changes` made for a widget, a task proposal with a `suggestion`).",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["kind", "text"], "properties": { "kind": { "const": "text" }, "text": { "type": "string" } } },
+        {
+          "type": "object", "additionalProperties": false, "required": ["kind", "tool"],
+          "properties": {
+            "kind": { "const": "tool call" },
+            "tool": { "type": "string", "description": "The tool's name: one of the engines' (`run_read`, `propose_task`), or one of the harness's own (Claude Code's `Bash`, `Read`, ...; Codex's `shell command`, `file change`, `subagent`); \"a tool it does not offer\" for any other name." },
+            "engine": { "enum": ["connection engine", "assistant engine"] },
+            "operation": { "type": "string" },
+            "account": { "type": "string" }
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["kind", "question", "choices", "recommended"],
+          "properties": {
+            "kind": { "const": "question" },
+            "question": { "type": "string", "maxLength": 500 },
+            "choices": { "type": "array", "minItems": 2, "maxItems": 5, "items": { "type": "string", "maxLength": 200 }, "description": "Numbered from 1 in this order. The person answers with an ordinary message: a choice's text, or words of their own." },
+            "recommended": { "type": "boolean", "description": "Whether the assistant recommends the first choice." }
+          }
+        },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "action"], "properties": { "kind": { "const": "action" }, "action": { "type": "string", "description": "The connection engine's id of the action." } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "proposal"], "properties": { "kind": { "const": "proposal" }, "proposal": { "$ref": "#/$defs/id" } } },
+        {
+          "type": "object", "additionalProperties": false, "required": ["kind", "proposal", "source", "why"],
+          "description": "A source proposal a `propose_source` or `propose_written_source` made, by its id: the source's id (in the catalogue, or as it is imported) and the assistant's one sentence why, its own words. What the source is comes in `now`.",
+          "properties": { "kind": { "const": "source proposal" }, "proposal": { "$ref": "#/$defs/id" }, "source": { "type": "string" }, "why": { "type": "string", "maxLength": 300 }, "written": { "$ref": "#/$defs/sourceProposal/properties/written" } }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["kind", "address", "why"],
+          "description": "An MCP server a `propose_mcp_server` suggests: its address and the assistant's one sentence why, its own words. Nothing is kept or reached: the person's device opens its own Add-a-server screen with the address filled in, and the person goes on from there, or not.",
+          "properties": { "kind": { "const": "mcp proposal" }, "address": { "type": "string", "maxLength": 2000 }, "why": { "type": "string", "maxLength": 300 } }
+        },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "proposal"], "description": "A change to the person's instructions a `propose_instructions` made, by its id; what it changes comes in `now`.", "properties": { "kind": { "const": "instructions proposal" }, "proposal": { "$ref": "#/$defs/id" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "proposal"], "description": "A change to the person's memory a `propose_memory` made (or a `remember` in a turn that read outside data, or that the engine started), by its id, on the app's own card; what it changes comes in `now`.", "properties": { "kind": { "const": "memory proposal" }, "proposal": { "$ref": "#/$defs/id" } } },
+        { "type": "object", "additionalProperties": false, "required": ["kind", "fact"], "description": "A fact a `remember` saved at once, by its id; the chat line shows it with an Undo (memory.undo). Its text comes in `now`.", "properties": { "kind": { "const": "remembered" }, "fact": { "$ref": "#/$defs/id" } } }
+      ]
+    },
+    "partNow": {
+      "description": "In conversation.get, what a part that names a record is now, read from that record: for an action, its status as this engine follows it and what became of it (`outcome`, null while it waits or runs) in one of four states, from what the connection engine reported; for a task proposal, whether it still waits (one settled, by a yes or a no, is no longer kept), and while it does its change, its task's name, its tile or its options drawn as an example as proposal.run draws them (no values before a run of it) and the canvases it may go on (every canvas; none without a tile, or for a change to a tile); for a source proposal, whether it waits, was added or was declined, and what the source is, from the connection engine's catalogue (null when it cannot be read now).",
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["state", "source"],
+          "properties": { "state": { "$ref": "#/$defs/sourceProposal/properties/state" }, "source": { "$ref": "#/$defs/sourceProposal/properties/facts" } }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["status", "outcome"],
+          "properties": {
+            "status": { "$ref": "#/$defs/action/properties/status" },
+            "outcome": {
+              "oneOf": [
+                { "type": "null" },
+                { "type": "object", "additionalProperties": false, "required": ["state"], "properties": { "state": { "enum": ["done", "did not work", "not sure", "stopped or declined"] } } }
+              ]
+            }
+          }
+        },
+        { "type": "object", "additionalProperties": false, "required": ["waiting"], "properties": { "waiting": { "const": false } } },
+        {
+          "type": "object", "additionalProperties": false, "required": ["state", "stale", "lines", "changes"],
+          "description": "An instructions or memory proposal, on the app's own card in the conversation (and while it waits, in Settings too: memory.list). While it waits, what it changes: `lines` for instructions, `changes` for memory; null otherwise. `stale`: what it was made from changed since, so only Dismiss (memory.decline) applies.",
+          "properties": {
+            "state": { "$ref": "#/$defs/memoryProposalState" },
+            "stale": { "type": "boolean" },
+            "lines": { "oneOf": [{ "type": "null" }, { "type": "array", "items": { "$ref": "#/$defs/instructionsLine" } }] },
+            "changes": { "oneOf": [{ "type": "null" }, { "type": "array", "items": { "$ref": "#/$defs/memoryChange" } }] }
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["remembered", "text"],
+          "description": "A fact `remember` saved: `kept` as it was saved (Undo applies), `changed` since (in Settings, or by a proposal), or `gone`. Its text while it is there.",
+          "properties": { "remembered": { "enum": ["kept", "changed", "gone"] }, "text": { "type": ["string", "null"] } }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["waiting", "change", "name", "tile", "options", "suggestion", "canvases"],
+          "properties": {
+            "waiting": { "const": true },
+            "change": { "enum": ["new", "change", "settings", "off", "remove"] },
+            "name": { "type": "string" },
+            "tile": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/drawnTile" }] },
+            "options": { "oneOf": [{ "type": "null" }, { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["tile", "why", "size"], "properties": { "tile": { "$ref": "#/$defs/drawnTile" }, "why": { "type": "string" }, "size": { "$ref": "#/$defs/sizeName" } } } }], "description": "The options drawn as tile is, each with its why and size; null without." },
+            "suggestion": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/suggestion" }], "description": "As the proposal's: an idea for a widget on a canvas, shown with its title and why and a Try (proposal.run), never applied before a yes." },
+            "canvases": { "type": "array", "items": { "$ref": "#/$defs/canvasId" } }
+          }
+        }
+      ]
+    },
+    "askedWidget": {
+      "type": "object", "additionalProperties": false, "required": ["tile", "placement", "name", "canvas", "sources", "shows", "picture", "removed"],
+      "description": "A widget a message is about, as it was when the message was sent: what its assistant got with it. Never a secret: sources and accounts by their names only.",
+      "properties": {
+        "tile": { "$ref": "#/$defs/id" },
+        "placement": { "$ref": "#/$defs/id", "description": "The placement it was drawn from: its canvas and its size." },
+        "name": { "type": "string", "description": "Its name as the person knows it: its label, else its source line; empty for one with neither, such as a text widget, which a client names in its own words." },
+        "kind": { "const": "text", "description": "A text widget. Left out for any other." },
+        "canvas": { "type": ["string", "null"], "description": "The name of the canvas it stood on; null when that canvas was gone as it was sent." },
+        "sources": { "type": "array", "items": { "type": "string" }, "description": "What it reads, one line per account: the source's name and the account's (\"Google Calendar, anna@example.com\"); [] for a widget that reads nothing." },
+        "shows": { "type": "string", "description": "What it showed: its own words as drawn, in one line; empty when it showed none." },
+        "picture": { "type": "boolean", "description": "Whether the home kept a picture of it (conversation.picture gives it); false when the drawing could not be made." },
+        "removed": { "type": "boolean", "description": "It stands on no canvas now: taken off its last, or thrown away." }
+      }
+    },
+    "message": {
+      "type": "object", "additionalProperties": false, "required": ["id", "run", "text", "suggests", "continues", "widgets", "sentAt", "answer", "outcome", "queuedAt", "harnessAt", "endedAt", "parts"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "run": { "$ref": "#/$defs/id", "description": "The agent run that answers it, in the log as a run of `conversation <id>`." },
+        "text": { "type": "string", "description": "What the person wrote; for a turn the engine started (suggests, continues), the engine's own words to the assistant, which a client does not show as the person's." },
+        "suggests": { "type": ["integer", "null"], "description": "For the one short turn the engine starts in a conversation right after the person added a widget from its task proposal: that widget's id. The assistant offers its ideas for it there (`suggest_changes`). null for a message the person sent." },
+        "continues": { "type": ["string", "null"], "description": "For the turn the engine starts in a conversation once an action it asked for settled (done, failed, uncertain) after the person approved it: that action's id, the connection engine's. The assistant reads what came of it (`get_action`) and goes on. null for any other message." },
+        "widgets": { "type": "array", "maxItems": 5, "items": { "$ref": "#/$defs/askedWidget" }, "description": "The widgets the person sent the message about (\"Ask your assistant\" on a widget), in their order, as they were when it was sent; [] for none." },
+        "sentAt": { "$ref": "#/$defs/time" },
+        "answer": { "type": ["string", "null"], "description": "The harness's final message; null while it is written, or when the run ended without one." },
+        "outcome": { "$ref": "#/$defs/outcome", "description": "How its run ended, as a run's outcome; null while it goes on." },
+        "queuedAt": { "type": ["integer", "null"], "description": "When its run began to wait for its harness, as run.get gives it; null when it started none." },
+        "harnessAt": { "type": ["integer", "null"], "description": "When its run's turn on its harness came and the harness started; null before, or when it started none." },
+        "endedAt": { "type": ["integer", "null"], "description": "When its run ended; null while it goes on. With sentAt and the parts' times, how long it worked and each step." },
+        "parts": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["at", "part"], "properties": { "at": { "$ref": "#/$defs/time" }, "part": { "$ref": "#/$defs/part" }, "now": { "$ref": "#/$defs/partNow" } } }, "description": "The answer's parts as they came, each with its time, as the events gave them; a part that names an action or a task proposal with what it is `now`." }
+      }
+    },
+    "taskEnd": {
+      "type": "object", "additionalProperties": false, "required": ["run", "task", "outcome", "ok", "resultSet"],
+      "properties": {
+        "run": { "$ref": "#/$defs/id" },
+        "task": { "type": "string" },
+        "outcome": { "$ref": "codes.json#/$defs/outcome" },
+        "ok": { "type": "boolean", "description": "false when the run failed; a run its check ended (\"nothing new\") is ok." },
+        "resultSet": { "type": "boolean", "description": "Whether this run set the task's result." }
+      }
+    },
+    "settingsOf": {
+      "type": "object", "additionalProperties": false, "required": ["harness", "model", "shielding"],
+      "properties": {
+        "harness": { "$ref": "#/$defs/harness" },
+        "model": { "type": ["string", "null"], "description": "The person's model address, which the forwarder passes the model calls on to." },
+        "shielding": { "type": "array", "items": { "type": "string" }, "description": "The settings on the shielding list, by name: the harness's runs are less shielded." }
+      }
+    },
+    "canvasOut": { "type": "object", "additionalProperties": false, "required": ["canvas"], "properties": { "canvas": { "$ref": "#/$defs/canvas" } } },
+    "tileOut": { "type": "object", "additionalProperties": false, "required": ["tile"], "properties": { "tile": { "$ref": "#/$defs/tile" } } },
+    "placementOut": { "type": "object", "additionalProperties": false, "required": ["placement"], "properties": { "placement": { "$ref": "#/$defs/placement" } } },
+    "leftOn": {
+      "type": "object", "additionalProperties": false, "required": ["id", "tasksOff", "thrownAway"],
+      "properties": {
+        "id": { "$ref": "#/$defs/canvasId" }, "tasksOff": { "type": "array", "items": { "type": "string" }, "description": "The tasks this switched off: no tile on a canvas shows them any more." },
+        "thrownAway": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "The text widgets with no task this took from their last canvas, by their tile's id: thrown away, not kept in the Library. To undo, tile.add makes each again." }
+      }
+    },
+    "canvasId": { "type": "integer", "minimum": 1, "description": "A canvas's id." },
+    "origin": {
+      "description": "Where a tile came from: a widget file of the gallery (widget.make), by the file's id and version (1 for one made before 11 December 2026), and when the engine took that version by itself; the assistant's task proposal (proposal.yes); null for a tile made by hand (tile.add) or before 27 November 2026.",
+      "oneOf": [
+        { "type": "null" },
+        { "type": "object", "additionalProperties": false, "required": ["from", "widget", "version"], "properties": { "from": { "const": "gallery" }, "widget": { "type": "string" }, "version": { "type": "integer", "minimum": 1 }, "updated": { "type": "integer", "description": "When the engine put this version in the tile's place by itself: a newer version of a widget nobody customised that takes nothing new (src/widget/update.ts). Left out when the person took it." } } },
+        { "type": "object", "additionalProperties": false, "required": ["from"], "properties": { "from": { "const": "assistant" } } }
+      ]
+    },
+    "canvasName": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "^\\S(.*\\S)?$", "description": "How the person names a canvas." },
+    "colour": { "type": "string", "pattern": "^#[0-9a-f]{6}$", "description": "A colour as #rrggbb, in lower case." },
+    "wall": {
+      "description": "What a canvas shows behind its tiles: one of the photos that come with the app by its id (lake-mcdonald, sea-of-cloud, city-blue-hour, misty-forest, valley-cloud, denali), a colour, or the person's own photo, kept at home by its id (wall.get gives it).",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["photo"], "properties": { "photo": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["colour"], "properties": { "colour": { "type": "string" } } },
+        { "type": "object", "additionalProperties": false, "required": ["own"], "properties": { "own": { "$ref": "#/$defs/id" } } }
+      ]
+    },
+    "wallGiven": {
+      "description": "A wall as a client gives it: a wall as the canvas has it (an own photo by its id only on its own canvas: canvas.style keeps it), or a new own photo, `upload`: a JPEG, base64, which the home decodes and encodes again (at most 1920 pixels on its longest side and 400 KB, nothing of the original's metadata kept); refused (code `wall invalid`) when it is no JPEG, does not decode, or a side is under 320 or over 2560 pixels.",
+      "oneOf": [
+        { "$ref": "#/$defs/wall" },
+        { "type": "object", "additionalProperties": false, "required": ["upload"], "properties": { "upload": { "type": "string", "minLength": 4, "maxLength": 1000000 } } }
+      ]
+    },
+    "purpose": { "enum": ["personal", "business", "both"], "description": "What a canvas is for, as the introduction asks it: the person's own life, their work, or both." },
+    "city": { "type": ["string", "null"], "minLength": 1, "maxLength": 100, "pattern": "^\\S(.*\\S)?$", "description": "Where the person wakes up, as they typed it, on one line, trimmed; null when none is set." },
+    "zone": { "type": ["string", "null"], "minLength": 1, "maxLength": 60, "description": "The person's time zone, an IANA name such as Europe/Amsterdam; null when none is set." },
+    "memoryUses": {
+      "description": "Which runs read the person's instructions and memory (Settings, Instructions & Memory), all on by default. A conversation always reads both, an AI list step neither. Memory in one question is a slice of at most 1 KB; in an agent run at most 4 KB, and search_memory.",
+      "type": "object", "additionalProperties": false, "required": ["instructions", "memory"],
+      "properties": {
+        "instructions": { "$ref": "#/$defs/runSwitches" },
+        "memory": { "$ref": "#/$defs/runSwitches" }
+      }
+    },
+    "runSwitches": { "type": "object", "additionalProperties": false, "required": ["oneQuestion", "agentRun"], "properties": { "oneQuestion": { "type": "boolean" }, "agentRun": { "type": "boolean" } } },
+    "factScope": {
+      "description": "Where a fact is given: to every run, or only to a run that may use that account (the connection engine's id).",
+      "oneOf": [{ "const": "everywhere" }, { "type": "object", "additionalProperties": false, "required": ["account"], "properties": { "account": { "type": "string" } } }]
+    },
+    "fact": {
+      "description": "One fact of the person's memory: one line of at most 300 characters. `account` is the scoped account's name, null when the connection engine no longer lists it (the fact is then in no run). `from`: typed or last edited by the person, saved at once by `remember`, or accepted by the person from a proposal; the last two with their conversation while that is kept.",
+      "type": "object", "additionalProperties": false, "required": ["id", "text", "scope", "account", "pinned", "at", "from", "conversation"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "text": { "type": "string" },
+        "scope": { "$ref": "#/$defs/factScope" },
+        "account": { "type": ["string", "null"] },
+        "pinned": { "type": "boolean", "description": "A pinned fact goes first into every slice." },
+        "at": { "$ref": "#/$defs/time" },
+        "from": { "enum": ["person", "remembered", "accepted"] },
+        "conversation": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }] }
+      }
+    },
+    "waitingProposal": {
+      "description": "A proposal still waiting in a conversation, as Settings shows it under Pending suggestions: the same card and the same answers (memory.accept, memory.decline) as in the chat. Its conversation by id and title.",
+      "type": "object", "additionalProperties": false, "required": ["id", "kind", "at", "why", "conversation", "stale", "lines", "changes"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["instructions", "memory"] },
+        "at": { "$ref": "#/$defs/time" },
+        "why": { "type": "string" },
+        "conversation": { "type": "object", "additionalProperties": false, "required": ["id", "title"], "properties": { "id": { "$ref": "#/$defs/id" }, "title": { "type": ["string", "null"] } } },
+        "stale": { "type": "boolean", "description": "What it was made from changed since: only Dismiss applies." },
+        "lines": { "oneOf": [{ "type": "null" }, { "type": "array", "items": { "$ref": "#/$defs/instructionsLine" } }] },
+        "changes": { "oneOf": [{ "type": "null" }, { "type": "array", "items": { "$ref": "#/$defs/memoryChange" } }] }
+      }
+    },
+    "memoryProposalState": { "enum": ["waiting", "accepted", "declined", "replaced"], "description": "replaced: the same conversation proposed another of its kind, or Clear all settled it." },
+    "instructionsLine": {
+      "description": "One line of the change to the instructions, from the text the proposal was made from to the new: removed (-), added (+), or the same ( ).",
+      "type": "object", "additionalProperties": false, "required": ["mark", "line"],
+      "properties": { "mark": { "enum": ["-", "+", " "] }, "line": { "type": "string" } }
+    },
+    "memoryChange": {
+      "description": "One change a memory proposal makes: a new fact, a fact's new text, or a fact forgotten. `was` is the named fact's text now, null when it is gone since (Accept is then refused, code `fact changed`).",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["add", "scope", "account"], "properties": { "add": { "type": "string" }, "scope": { "$ref": "#/$defs/factScope" }, "account": { "type": ["string", "null"] } } },
+        { "type": "object", "additionalProperties": false, "required": ["change", "text", "was"], "properties": { "change": { "$ref": "#/$defs/id" }, "text": { "type": "string" }, "was": { "type": ["string", "null"] } } },
+        { "type": "object", "additionalProperties": false, "required": ["forget", "was"], "properties": { "forget": { "$ref": "#/$defs/id" }, "was": { "type": ["string", "null"] } } }
+      ]
+    },
+    "canvas": {
+      "type": "object", "additionalProperties": false, "required": ["id", "name", "wall", "purpose", "text", "position", "changedAt"],
+      "properties": {
+        "id": { "$ref": "#/$defs/canvasId" },
+        "name": { "type": "string" },
+        "wall": { "$ref": "#/$defs/wall" },
+        "purpose": { "oneOf": [{ "$ref": "#/$defs/purpose" }, { "type": "null" }], "description": "What it is for; null when it was not asked (a canvas made by New canvas, or before 8 December 2026)." },
+        "text": { "$ref": "#/$defs/colour", "description": "The colour of the canvas's text: its day, its sentence and its tiles' words." },
+        "position": { "type": "integer", "minimum": 0, "description": "Its place among the canvases, from 0." },
+        "changedAt": { "$ref": "#/$defs/time" }
+      }
+    },
+    "view": {
+      "type": "object", "required": ["type"],
+      "description": "A view: a tree of building blocks bound to the task's result, as src/widget/blocks.ts names them (BLOCKS) and checks them in words: col, row, grid, repeat, timeline, thread, text, badge, dot, delta, avatar, image, icon, spark, bars, meter, table, check, add, button, ask, input; each with its props, roles and tones, never a colour, a size, a font or markup; at most 60 blocks and 6 deep. A value is fixed words, a number, { \"$from\", \"path\", \"as\"? } (a fixed run's step), { \"$result\", \"as\"? } (one question or an agent run), { \"$item\" } (in a list's item), { \"$open\" } (in an opened item's view), a count, cases, a local value or (a text's parts) another widget's value; as is text, number (with unit), amount (with currency), time, relative or picture; a number or an amount may have decimals (0 to 4, always that many). widget.schema.json's block is the same tree without $result, a button, an ask strip or a tap that runs."
+    },
+    "resolved": {
+      "type": "object", "required": ["type"],
+      "description": "A view resolved from the task's latest result, as src/widget/resolve.ts makes it (Resolved): every binding its value ({ as, value, currency?, unit? }, null where the data has none), a text's words as parts ({ text }, { value }, { local }, { widget }), each list its items (at most its limit, each { block, key?, opens?, aside?, time?, past? }, key when an item opens with a read or is set aside, opens when it opens with a read, aside \"waiting\" while its set-aside's action waits; an item set aside and done is left out) and how many the list had (total), each block whose when does not hold left out (a block after one keeps its place in the tree as at), cases chosen, tones judged; the ask strips only while an approval waits; a text field (input) as { name, label, text, lines, most, for }, text what it starts with (\"\" for none). What the client draws with @yourcanvas/protocol/view."
+    },
+    "proposedTile": {
+      "type": "object", "required": ["view"],
+      "description": "A tile as tileGiven, its task the proposed one, with size: the named size it comes at.",
+      "properties": { "view": { "$ref": "#/$defs/view" }, "detail": { "type": "object" }, "aside": { "type": "object" }, "kind": { "const": "text" }, "label": { "type": "string" }, "sub": { "type": "string" }, "foot": { "type": "string" }, "hidden": { "type": "array", "items": { "type": "string" } }, "size": { "$ref": "#/$defs/sizeName" } }
+    },
+    "tileGiven": {
+      "type": "object", "required": ["view"],
+      "description": "A tile (widget format 5): { task, view, label?, sub?, foot?, detail?, aside?, kind?, hidden? }. task: the task whose latest result it shows, or null for fixed words and local values only. label, sub and foot: its header's fixed words, each left out when it has none: what it is (at most 30 characters), its context after a dot (30), a line at its foot (80). view: a tree of building blocks ($defs/view). detail: what opening it shows, { view?, open? }: view, a tree of its own (else its view, with all its list's items); open, { read: { account, operation, input? }, view }: a read of one of the task's accounts run when an item with tap open is tapped, its input values as they are or the item's ({ \"$item\": <path> }), and a view of the item ($item) and what the read gave ($open). kind: text, a text widget: the person's own words, with no header, no detail, no part turned off and nothing that acts. hidden: the parts turned off, by their slots' names, which the engine resolves out of its trees and keeps in them. A button, an ask strip or a tap that runs needs a task that asks for an action (an action step, or an agent run); a button's words never say what the approval says. A gallery widget only reads. Checked by the engine, which refuses in words what does not fit; a source, icon or account is never a tile's. aside (widget format 8): setting an item of the list it opens with aside, { verb, act: { account, operation, input? }, back }: verb the control's words (at most 24 characters, such as Archive); act an action of the account that list came from, its input values as they are or the item's ({ \"$item\": <dotted path> }); back 1 to 5 fields of the item whose values, when they change, bring a done item back. The item leaves the list once its action is done (tile.aside). A text field (input, only in detail.open.view, for one item): { type: \"input\", name, label, for, value?, lines?, most? }; for \"action\" its text goes into aside.act.input as { \"$input\": <its name> } and every such field is taken there; for \"ai\" the person asks the task's AI step for the item's value again (tile.again), the opening list's items coming from that step.",
+      "properties": {
+        "task": { "type": ["string", "null"] }, "view": { "$ref": "#/$defs/view" }, "detail": { "type": "object" }, "aside": { "type": "object" }, "kind": { "const": "text" },
+        "label": { "type": "string" }, "sub": { "type": "string" }, "foot": { "type": "string" }, "hidden": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "tile": {
+      "type": "object", "additionalProperties": false, "required": ["id", "task", "view"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "task": { "type": ["string", "null"] },
+        "view": { "$ref": "#/$defs/view" },
+        "detail": { "type": "object", "description": "What opening it shows, as tileGiven; left out when it has none." },
+        "aside": { "type": "object", "description": "Setting one of its items aside, as tileGiven; left out when it has none." },
+        "kind": { "const": "text", "description": "A text widget; left out for any other." },
+        "label": { "type": "string", "description": "Its header's label; left out when it has none." },
+        "sub": { "type": "string", "description": "Its label's context, after a dot; left out when it has none." },
+        "foot": { "type": "string", "description": "The line at its foot; left out when it has none." },
+        "hidden": { "type": "array", "items": { "type": "string" }, "description": "The parts turned off (Customise), by their slots' names: each a slot in its view or detail, each once; resolved out of its trees before they are drawn, kept in them, so each comes back when it is turned on. Never every part of its view. Left out when none is." }
+      }
+    },
+    "tone": { "enum": ["bad", "hi", "good", "off"], "description": "A block's tone, the only colour a tile asks for: bad, really wrong; hi, what matters now, in the canvas's accent; good, went well; off, no longer counts." },
+    "grid": {
+      "description": "The free grid a canvas's widgets stand on, its numbers named once here, for the engine and the client. Three forms of screen, each with a layout of its own: columns per form (the client picks the form from its width); rows, the same in every form. A widget's size is free (widget format 5): from one to most units each way, a unit the cells of the smallest widget in that form (unit), and no wider than the form. sizes names five sizes in units, for the assistant and Customise (small, wide, tall, square, large); in a form a size spans its units in cells, no wider than the form. A new widget comes at the first free spot of each form, reading from the top left, at the size it was given (square when none).",
+      "const": {
+        "columns": { "wide": 16, "medium": 12, "narrow": 8 }, "rows": 800, "unit": { "wide": 2, "medium": 3, "narrow": 4 }, "most": 4,
+        "sizes": { "small": { "w": 1, "h": 1 }, "wide": { "w": 2, "h": 1 }, "tall": { "w": 1, "h": 2 }, "square": { "w": 2, "h": 2 }, "large": { "w": 3, "h": 3 } }
+      }
+    },
+    "layoutOut": {
+      "type": "object", "additionalProperties": false, "required": ["canvas", "form", "layout"], "description": "One form's whole layout of a canvas, which a client takes as it is.",
+      "properties": {
+        "canvas": { "$ref": "#/$defs/canvasId" }, "form": { "$ref": "#/$defs/form" },
+        "layout": {
+          "type": "array", "description": "Every placement on the canvas, by id, with its place in this form.",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["id", "x", "y", "w", "h"],
+            "properties": { "id": { "$ref": "#/$defs/id" }, "x": { "type": "integer" }, "y": { "type": "integer" }, "w": { "type": "integer" }, "h": { "type": "integer" } }
+          }
+        }
+      }
+    },
+    "sizeName": { "enum": ["small", "wide", "tall", "square", "large"], "description": "A widget's named size: small (one unit), wide (two by one), tall (one by two), square (two by two), large (three by three); grid.sizes has its units. A widget may stand at any size between one and four units each way; these are the ones the assistant and Customise name." },
+    "form": { "enum": ["wide", "medium", "narrow"], "description": "A form of screen: wide (16 columns), medium (12), narrow (8); grid has the numbers." },
+    "place": {
+      "type": "object", "additionalProperties": false, "required": ["x", "y", "w", "h"],
+      "description": "Where a widget stands in one form, in cells from the top left: x, y its top left, w and h how many columns and rows it spans: from one unit to four in that form (grid), no wider than the form. Inside the form's columns and the grid's rows; the engine refuses in words what does not fit.",
+      "properties": { "x": { "type": "integer", "minimum": 0 }, "y": { "type": "integer", "minimum": 0 }, "w": { "type": "integer", "minimum": 2, "maximum": 16 }, "h": { "type": "integer", "minimum": 2, "maximum": 16 } }
+    },
+    "places": {
+      "type": "object", "additionalProperties": false, "required": ["wide", "medium", "narrow"], "description": "A widget's place in each form.",
+      "properties": { "wide": { "$ref": "#/$defs/place" }, "medium": { "$ref": "#/$defs/place" }, "narrow": { "$ref": "#/$defs/place" } }
+    },
+    "placement": {
+      "type": "object", "additionalProperties": false, "required": ["id", "canvas", "tile", "look", "places"],
+      "description": "A tile on a canvas: its place in each form, and its look there.",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" }, "canvas": { "$ref": "#/$defs/canvasId" }, "tile": { "$ref": "#/$defs/id" },
+        "look": { "type": "string" }, "places": { "$ref": "#/$defs/places" }
+      }
+    },
+    "look": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,29}$", "description": "A tile's look on this canvas, a short word the client draws: standard unless given." },
+    "unit": {
+      "description": "A number's unit, by ECMA-402's name, as Intl.NumberFormat takes it ({ style: \"unit\", unit }): the client writes \"11 °C\" or \"42 %\" in the device's language. percent takes the value as it is: 42 is 42 %.",
+      "enum": ["celsius", "fahrenheit", "percent", "degree", "millimeter", "centimeter", "meter", "kilometer", "mile", "meter-per-second", "kilometer-per-hour", "mile-per-hour", "liter", "gram", "kilogram", "second", "minute", "hour", "day", "kilobyte", "megabyte", "gigabyte"]
+    },
+    "sourceProposal": {
+      "type": "object", "additionalProperties": false, "required": ["id", "source", "why", "state", "from", "at", "settledAt", "facts"],
+      "description": "An assistant's proposal to add a source: one from the connection engine's catalogue, or one it wrote (`written`). This engine never adds it: the person's device does, at the connection engine.",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "source": { "type": "string", "description": "The source's id in the catalogue; for a written one, the id it is imported as (`imported.` and its own)." },
+        "written": { "const": true, "description": "Only on a source the assistant wrote: the person looks at it in the import dialog (its file from source-proposal.file, through POST /packages/shared and /packages/import), not reviewed, marked as made by their assistant. added once the connection engine has this very copy imported." },
+        "why": { "type": "string", "maxLength": 300, "description": "The assistant's one sentence, its own words: show it as the assistant's, apart from the facts." },
+        "state": { "enum": ["waiting", "added", "declined"], "description": "added only once the connection engine listed the source as added; one waits per source at a time." },
+        "from": { "type": "object", "additionalProperties": false, "required": ["task", "run"], "properties": { "task": { "type": "string", "description": "`conversation <id>`: the conversation of the message." }, "run": { "$ref": "#/$defs/id" } } },
+        "at": { "$ref": "#/$defs/time" },
+        "settledAt": { "type": ["integer", "null"], "description": "When it was added or declined; null while it waits." },
+        "facts": {
+          "description": "What the source is, from the catalogue as the connection engine lists it now, in English; null when it cannot be read or no longer holds it. For a written one, from its own file.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object", "additionalProperties": false, "required": ["id", "name", "kind", "signIn", "operations"],
+              "properties": {
+                "id": { "type": "string" }, "name": { "type": "string" }, "kind": { "enum": ["signed-in", "open", "imap"] },
+                "countries": { "type": "array", "items": { "type": "string" } },
+                "signIn": { "type": "boolean", "description": "Whether the person signs in to its site for it." },
+                "operations": {
+                  "type": "array",
+                  "items": {
+                    "type": "object", "additionalProperties": false, "required": ["title", "effect"],
+                    "properties": { "title": { "type": "string" }, "effect": { "enum": ["read", "action"] }, "sends": { "type": "string", "description": "What goes where, in plain words, as the source says." } }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "galleryCheck": {
+      "description": "One widget of the gallery's list as the engine's last pass checked it (gallery.checks): `file`, the index in its entry's files of the file checked (the first one of a format this home reads); then what the engine derived, why it is refused (in words, with its code when it has one), that only files of a newer format are left (`newer`), or that it waits for the engines (`waiting`, `clock` when a clock differs), never kept.",
+      "oneOf": [
+        { "type": "object", "additionalProperties": false, "required": ["file", "derived"], "properties": { "file": { "type": "integer", "minimum": 0 }, "derived": { "$ref": "#/$defs/widgetDerived" } } },
+        { "type": "object", "additionalProperties": false, "required": ["file", "refused", "code"], "properties": { "file": { "type": "integer", "minimum": 0 }, "refused": { "type": "string" }, "code": { "type": ["string", "null"] } } },
+        { "type": "object", "additionalProperties": false, "required": ["file", "newer"], "properties": { "file": { "type": "integer", "minimum": 0 }, "newer": { "const": true } } },
+        { "type": "object", "additionalProperties": false, "required": ["file", "waiting", "clock"], "properties": { "file": { "type": "integer", "minimum": 0 }, "waiting": { "const": true }, "clock": { "type": "boolean" } } }
+      ]
+    },
+    "widgetDerived": {
+      "type": "object", "additionalProperties": false, "required": ["id", "version", "sources", "reads", "fixedInputs", "often", "ai"],
+      "description": "What the engine derives from a widget file, for a client to show: never written in the file.",
+      "properties": {
+        "id": { "type": "string" }, "version": { "type": "integer" },
+        "sources": {
+          "type": "array", "description": "The sources it needs: its steps', and places when it asks for a place; each whether it is added and needs a sign-in, from the catalogue (one the catalogue does not hold is added when the connection engine lists its reads, its signIn null), and how its steps were checked: in full against its listed reads, or, not added yet, only that each read is in the catalogue and a read, the rest (inputs, the tile's paths) when added.",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["id", "added", "signIn", "checked"],
+            "properties": { "id": { "type": "string" }, "added": { "type": "boolean" }, "signIn": { "type": ["boolean", "null"] }, "checked": { "enum": ["in full", "when added"] }, "any": { "type": "string" }, "matching": { "type": "array", "items": { "type": "string" } } }
+          }
+        },
+        "reads": {
+          "type": "array",
+          "items": { "type": "object", "additionalProperties": false, "required": ["source", "operation", "title"], "properties": { "source": { "type": "string" }, "operation": { "type": "string" }, "title": { "type": ["string", "null"] } } }
+        },
+        "fixedInputs": {
+          "type": "array", "description": "Every value a step's input holds as it is, not an answer or an earlier step's output: what the widget always sends to that read, for a screen to show instead of the file's own words. A value is as the file has it: a text, number, true, false, null, or a list or object of these.",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["source", "operation", "field", "value"],
+            "properties": { "source": { "type": "string" }, "operation": { "type": "string" }, "field": { "type": "string" }, "value": {} }
+          }
+        },
+        "often": {
+          "type": "object", "additionalProperties": false, "required": ["freq", "interval"], "description": "How often it reads, from its schedule, for the client to say in the person's language: every interval freq.",
+          "properties": { "freq": { "enum": ["minutely", "hourly", "daily", "weekly", "monthly", "yearly"] }, "interval": { "type": "integer", "minimum": 1 } }
+        },
+        "ai": { "const": false, "description": "Whether it uses AI: a widget file is a fixed run, so never." }
+      }
+    },
+    "value": {
+      "description": "A field's value as the task's result has it, never formatted: as says what it is, so the client writes it in the device's language; an amount has its currency, a number may have its unit, either may have its decimals (how many it always shows, 0 to 4); a picture is its id, whose bytes the connection engine gives (GET /pictures/{id}). null when the result has no value there, or one that does not fit.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object", "additionalProperties": false, "required": ["as", "value"],
+          "properties": { "as": { "enum": ["number", "amount", "time", "relative", "text", "picture"] }, "value": { "type": ["string", "number"] }, "currency": { "type": "string" }, "unit": { "$ref": "#/$defs/unit" }, "decimals": { "type": "integer", "minimum": 0, "maximum": 4 } }
+        }
+      ]
+    },
+    "drawnTile": {
+      "type": "object", "additionalProperties": false, "required": ["task", "view", "hasDetail", "at", "run", "problem", "running", "last", "waiting", "paused", "source"],
+      "description": "A tile as a client draws it with no further call: its view resolved from its task's latest result.",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "task": { "type": ["string", "null"] },
+        "view": { "$ref": "#/$defs/resolved" },
+        "hasDetail": { "type": "boolean", "description": "It has a detail: a view of its own when opened, or a read per item, whose items carry keys (tile.open)." },
+        "aside": { "type": "object", "additionalProperties": false, "required": ["verb"], "properties": { "verb": { "type": "string" }, "typed": { "const": true, "description": "Its action takes what the person types in the opened item's text field: it is set aside from there, never from a list's menu." } }, "description": "Its keyed items can be set aside (tile.aside), with the control's words; left out when they cannot." },
+        "kind": { "const": "text", "description": "A text widget: drawn without a card, changed with Edit text. Left out for any other." },
+        "label": { "type": "string", "description": "Its header's label, from the tile; left out when it has none, and the client shows the source line." },
+        "sub": { "type": "string", "description": "Its label's context, after a dot; left out when it has none." },
+        "foot": { "type": "string", "description": "The line at its foot; left out when it has none." },
+        "at": { "type": ["integer", "null"], "description": "When the run that set the result began: how old the values are. null with no result." },
+        "run": { "type": ["integer", "null"], "description": "The run that set the result." },
+        "problem": {
+          "description": "What is wrong, read from the task's last run that ended; null when it went well.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object", "additionalProperties": false, "required": ["kind", "outcome"],
+              "properties": {
+                "kind": { "enum": ["never ran", "sign in again", "the site changed", "a tool changed", "only via browser", "waits for your approval", "did not finish"] },
+                "outcome": { "$ref": "#/$defs/outcome", "description": "That run's outcome; null when it never ran, or while its run waits for an approval." }
+              }
+            }
+          ]
+        },
+        "running": { "type": "boolean", "description": "A run of its task goes on now." },
+        "last": { "$ref": "#/$defs/last" },
+        "waiting": { "$ref": "#/$defs/waiting" },
+        "paused": { "$ref": "#/$defs/paused" },
+        "approval": {
+          "oneOf": [{ "type": "null" }, { "type": "object", "additionalProperties": false, "required": ["action", "run", "trigger"], "properties": { "action": { "type": "string" }, "run": { "$ref": "#/$defs/id" }, "trigger": { "enum": ["person", "schedule"], "description": "What started that run: the person (a run by hand, the button's) or its schedule. The card opens by itself only for a run the person started." } } }],
+          "description": "An action of its task's latest run that waits for the person's approval now (pending, not past its expiry), by the connection engine's id, also after that run ended (an agent run ends once it asked): what a button, a tap that runs and the ask strip open; the view has its ask strips only while one waits. null when none waits; left out by an engine before W8."
+        },
+        "source": {
+          "type": "array", "description": "The source line, from the engine only: per account of the task, its source and name as the connection engine lists them now, null where it cannot be reached or has it not.",
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["account", "source", "name"],
+            "properties": { "account": { "type": "string" }, "source": { "type": ["string", "null"] }, "name": { "type": ["string", "null"] } }
+          }
+        }
+      }
+    }
+  },
+  "commands": {
+    "health": {
+      "description": "That the engine answers, and its version (package.json).",
+      "input": { "type": "object", "additionalProperties": false },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["version", "startedAt"],
+        "properties": { "version": { "type": "string" }, "startedAt": { "$ref": "#/$defs/time" } }
+      }
+    },
+    "task.list": {
+      "description": "Every task, in the order it was added.",
+      "input": { "type": "object", "additionalProperties": false },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["tasks"],
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["name", "kind", "when", "on", "pin", "next", "last", "running", "waiting", "paused"],
+              "properties": {
+                "name": { "type": "string" },
+                "kind": { "$ref": "#/$defs/kind" },
+                "ai": { "type": "boolean", "description": "A run may use the person's assistant: one question, an agent run, or a fixed run with an AI step (which only does when its list has items it has not seen). Left out by an engine before K4d." },
+                "when": { "oneOf": [{ "const": "by hand" }, { "type": "object", "required": ["rrule", "timeZone"], "properties": { "rrule": { "type": "string" }, "timeZone": { "type": "string" } } }] },
+                "on": { "type": "boolean" },
+                "pin": { "$ref": "#/$defs/pin" },
+                "next": { "$ref": "#/$defs/next" },
+                "last": { "$ref": "#/$defs/last" },
+                "running": { "$ref": "#/$defs/running" },
+                "waiting": { "$ref": "#/$defs/waiting" },
+                "paused": { "$ref": "#/$defs/paused" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "task.get": {
+      "description": "One task in full, as saved with its defaults filled in.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["name"], "properties": { "name": { "$ref": "#/$defs/name" } } },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["task", "pin", "flows", "next", "last", "running", "waiting", "paused"],
+        "properties": {
+          "task": { "$ref": "#/$defs/task" }, "pin": { "$ref": "#/$defs/pin" }, "flows": { "$ref": "#/$defs/flows" }, "next": { "$ref": "#/$defs/next" },
+          "last": { "$ref": "#/$defs/last" }, "running": { "$ref": "#/$defs/running" }, "waiting": { "$ref": "#/$defs/waiting" }, "paused": { "$ref": "#/$defs/paused" }
+        }
+      }
+    },
+    "task.pin": {
+      "description": "Pins a task that starts a harness to an assistant of its own, checked as harness.choose checks a choice; a model or effort it does not set is its harness's choice at the moment it runs; null clears it, and the task follows the default again. A pinned task never switches. The person's device only: no task proposal or tool sets it, and an edit keeps it.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["name", "pin"], "properties": { "name": { "$ref": "#/$defs/name" }, "pin": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/assistantIn" }] } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["name", "pin"], "properties": { "name": { "type": "string" }, "pin": { "$ref": "#/$defs/pin" } } }
+    },
+    "default.get": {
+      "description": "The default assistant, what happens when it cannot run, how many tasks and conversations follow it (for the client to say \"7 tasks will run on ... from now on\" before the person confirms), whether it can run now and which other harness could, and each harness's choice of model and effort and whether it can run.",
+      "input": { "type": "object", "additionalProperties": false },
+      "output": { "$ref": "#/$defs/default" }
+    },
+    "default.set": {
+      "description": "Sets the default assistant's harness; its runs take that harness's choice (harness.choose). `cannotRun` is \"wait\" unless given; \"switch\" names `switchTo`, another harness. Tasks held without a default go on.",
+      "input": {
+        "type": "object", "additionalProperties": false, "required": ["harness"],
+        "properties": { "harness": { "$ref": "#/$defs/harness" }, "cannotRun": { "enum": ["wait", "switch"] }, "switchTo": { "$ref": "#/$defs/harness" } }
+      },
+      "output": { "$ref": "#/$defs/default" }
+    },
+    "harness.choose": {
+      "description": "Sets a harness's own model and effort, whether or not it is the default: every run on it asks for them from now on, unless a pin sets its own. Each checked against the harness's list (models.list), refused as `invalid` in a sentence unless typed by hand. Without a model or effort, the harness's own. OpenCode's model is always taken as typed (its list is suggestions), and never left out: it picks none itself. A variant after a colon is refused when a run starts, but for OpenRouter's free models (`<author>/<slug>:free`).",
+      "input": { "$ref": "#/$defs/assistantIn" },
+      "output": { "$ref": "#/$defs/assistant" }
+    },
+    "models.list": {
+      "description": "The models of a harness for the person's list: first its own choice (no model) where it picks one itself, then the vendor's own list where its provider declares a call for the sign-in in use (asked on the host with the sign-in, kept an hour), else the models the driver knows. A list call that fails falls back to the driver's and says so in `note`; it never fails. OpenCode's is its signed-in provider's list (OpenRouter's with its free models `<author>/<slug>:free`, OpenCode Go's), as suggestions for a model typed by hand; when it cannot be read, it is empty and `note` says why. Without a sign-in OpenCode runs on OpenCode's own free models, and its list is theirs from OpenCode's public list (`the vendor`), OpenCode's preferred one first, the one to offer first; when that cannot be read, the free models the engine knew (`the driver`, with `note`).",
+      "input": { "type": "object", "additionalProperties": false, "required": ["harness"], "properties": { "harness": { "$ref": "#/$defs/harness" } } },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["harness", "from", "note", "models"],
+        "properties": {
+          "harness": { "$ref": "#/$defs/harness" },
+          "from": { "enum": ["the vendor", "the driver"] },
+          "note": { "type": ["string", "null"], "description": "Why the list is not the vendor's, for the person; or, on the vendor's, a word on models in it that do not run yet (OpenCode Go's on Google's API)." },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["model", "label", "efforts", "defaultEffort", "newest"],
+              "properties": {
+                "model": { "type": ["string", "null"], "description": "Its id as the harness takes it; null: the harness's own choice." },
+                "label": { "type": "string" },
+                "efforts": { "type": "array", "items": { "type": "string" }, "description": "The efforts it takes, by their own names." },
+                "defaultEffort": { "type": ["string", "null"] },
+                "newest": { "type": "boolean", "description": "An alias: always the newest model of its line." }
+              }
+            }
+          }
+        }
+      }
+    },
+    "task.flows": {
+      "description": "The flows of a task not saved yet, checked as task.add checks it, for a client to show them before the person accepts.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["task"], "properties": { "task": { "description": "As for task.add." } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["flows"], "properties": { "flows": { "$ref": "#/$defs/flows" } } }
+    },
+    "task.add": {
+      "description": "Saves a new task, checked against the task schema (contracts/task.schema.json).",
+      "input": { "type": "object", "additionalProperties": false, "required": ["task"], "properties": { "task": { "description": "The task as the task schema describes it; checked by the engine, which refuses it as `invalid` in plain words." }, "flows": { "$ref": "#/$defs/accepted" } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["name", "next"], "properties": { "name": { "type": "string" }, "next": { "$ref": "#/$defs/next" } } }
+    },
+    "task.edit": {
+      "description": "The task of the same name becomes this one; a changed check starts over with a first look. A task that tiles show, none of them on a canvas, stays off whatever its on says.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["task"], "properties": { "task": { "description": "As for task.add." }, "flows": { "$ref": "#/$defs/accepted" } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["name", "next"], "properties": { "name": { "type": "string" }, "next": { "$ref": "#/$defs/next" } } }
+    },
+    "task.settings": {
+      "description": "Changes the values of the task's settings (task.schema.json, settings), the others as they are, and nothing else: each value checked as its setting takes it, the steps with the new values checked against the connection engine's operations (an input that does not fit is refused, in words), the flows it changes accepted as for task.edit; saved, then run once now as task.run does without waiting for its end. Refused while the task runs (code `task running`). A setting it does not have, or a value that does not fit, is invalid.",
+      "input": {
+        "type": "object", "additionalProperties": false, "required": ["name", "values"],
+        "properties": { "name": { "$ref": "#/$defs/name" }, "values": { "$ref": "#/$defs/settingValues" }, "flows": { "$ref": "#/$defs/accepted" } }
+      },
+      "output": { "type": "object", "additionalProperties": false, "required": ["name", "next"], "properties": { "name": { "type": "string" }, "next": { "$ref": "#/$defs/next" } } }
+    },
+    "task.try": {
+      "description": "Runs the task once with these values of its settings, without saving anything: what Customise shows while a setting changes, before Save. A fixed run only, its reads only (refused when a step is an action); nothing it reads is kept as the task's result. With tile, that tile drawn from what it read. Refused while the task runs (code `task running`), and as task.settings refuses a value.",
+      "input": {
+        "type": "object", "additionalProperties": false, "required": ["name", "values"],
+        "properties": { "name": { "$ref": "#/$defs/name" }, "values": { "$ref": "#/$defs/settingValues" }, "tile": { "$ref": "#/$defs/id", "description": "A tile of the task, to draw from what it read." } }
+      },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["outcome", "ok", "result", "tile"],
+        "properties": {
+          "outcome": { "$ref": "codes.json#/$defs/outcome" },
+          "ok": { "type": "boolean" },
+          "result": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/result" }] },
+          "tile": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/drawnTile" }], "description": "The tile named, drawn from this read; null without one." }
+        }
+      }
+    },
+    "task.on": {
+      "description": "The task runs on its schedule again, from now on. Refused while tiles show it, none of them on a canvas: placing one switches it on.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["name"], "properties": { "name": { "$ref": "#/$defs/name" } } },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["name", "already", "next"],
+        "properties": { "name": { "type": "string" }, "already": { "type": "boolean", "description": "It was on already." }, "next": { "$ref": "#/$defs/next" } }
+      }
+    },
+    "task.reconnect": {
+      "description": "The task reads the account `to` wherever it read `from`: in its accounts (once, where it read `to` already), each step, its check's read, and the read that opens an item of each tile that shows it; all in one write. For a widget whose account went (its source removed, then added and signed in again as a new account): the person picks the account it reads from now on. A task whose flows change with it (what one account's step takes from another's) is saved only with them accepted, as task.edit. When every account it reads is listed and it is a fixed run whose steps and check only read, the task is switched on (unless only tiles in the Library show it, as task.on) and runs once now, as task.run does but without waiting for its end; any other task stays on or off as it was, for the person to switch on (one that uses AI or acts, or still reads an account that went). What its check kept starts over with a first look. The write stands whatever that run does: one refused or failed shows in its outcome like any run's. `to` must be an account of the source `from` was: the one the connection engine lists `from` with, or once `from` is gone, the one this engine last saw it listed with (it keeps the source of each account it sees in the connection engine's list; a task names accounts, not sources, and an operation's id is only its source's own). Refused while the task runs (code `task running`); when `from` is `to`, or not among the task's accounts; when the connection engine does not list `to` (code `no such account`); when the source of `from` is not known (code `source unknown`: gone before this engine saw it listed); when `to` is of another source (code `other source`); and when `to` does not offer every operation the task and its tiles use on `from` (code `account lacks operations`, with those it lacks).",
+      "input": {
+        "type": "object", "additionalProperties": false, "required": ["name", "from", "to"],
+        "properties": {
+          "name": { "$ref": "#/$defs/name" },
+          "from": { "type": "string", "minLength": 1, "description": "The account the task reads now, by the connection engine's id; it may be gone." },
+          "to": { "type": "string", "minLength": 1, "description": "The account it reads from now on, by the connection engine's id." },
+          "flows": { "$ref": "#/$defs/accepted" }
+        }
+      },
+      "output": { "type": "object", "additionalProperties": false, "required": ["name", "next"], "properties": { "name": { "type": "string" }, "next": { "$ref": "#/$defs/next" } } }
+    },
+    "task.off": {
+      "description": "The task no longer runs on its schedule; by hand it still does.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["name"], "properties": { "name": { "$ref": "#/$defs/name" } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["name"], "properties": { "name": { "type": "string" } } }
+    },
+    "task.remove": {
+      "description": "The task, its latest result, its notes and what its check kept are gone; its runs stay in the log. Refused while it runs, and while a tile shows it: throwing its last tile away in the Library (tile.remove) removes it.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["name"], "properties": { "name": { "$ref": "#/$defs/name" } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["name"], "properties": { "name": { "type": "string" } } }
+    },
+    "task.run": {
+      "description": "Runs the task now, by hand, and answers when the run has ended (up to the task's seconds, and its wait for its harness). Refused while a run of it goes on. A model and an effort, by the model's own names, go to its harness for this run only; without them the harness uses its own default. A fixed run takes neither.",
+      "input": {
+        "type": "object", "additionalProperties": false, "required": ["name"],
+        "properties": {
+          "name": { "$ref": "#/$defs/name" }, "model": { "$ref": "#/$defs/modelName" }, "effort": { "$ref": "#/$defs/modelName" },
+          "started": { "type": "boolean", "description": "Answers as soon as the run has started, with its id only (the second form of the answer): a device knows its own run before the run asks for an approval. Its end comes as the event run finished." },
+          "quiet": { "type": "boolean", "description": "The device that asked shows the run's end itself: its event run finished says `quiet`, so no device posts a notice for it." }
+        }
+      },
+      "output": {
+        "oneOf": [
+          { "$ref": "#/$defs/taskEnd" },
+          { "type": "object", "additionalProperties": false, "required": ["run"], "properties": { "run": { "$ref": "#/$defs/id" } } }
+        ]
+      }
+    },
+    "proposal.list": {
+      "description": "The task proposals waiting for the person's yes or no, oldest first.",
+      "input": { "type": "object", "additionalProperties": false },
+      "output": { "type": "object", "additionalProperties": false, "required": ["proposals"], "properties": { "proposals": { "type": "array", "items": { "$ref": "#/$defs/proposal" } } } }
+    },
+    "proposal.run": {
+      "description": "Runs a new or changed task as proposed, by hand, under the name \"task proposal <id>\"; answers when it has ended.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" }, "flows": { "$ref": "#/$defs/accepted" } } },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["run", "task", "outcome", "ok", "resultSet", "result", "tile", "options"],
+        "properties": {
+          "run": { "$ref": "#/$defs/id" }, "task": { "type": "string" }, "outcome": { "$ref": "codes.json#/$defs/outcome" }, "ok": { "type": "boolean" }, "resultSet": { "type": "boolean" },
+          "result": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/result" }] },
+          "tile": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/drawnTile" }], "description": "The tile the task proposal comes with, drawn from this run: the tile as it will be. null without one." },
+          "options": { "oneOf": [{ "type": "null" }, { "type": "array", "items": { "$ref": "#/$defs/drawnTile" } }], "description": "Its options, each drawn from this run, in their order; null without." }
+        }
+      }
+    },
+    "proposal.yes": {
+      "description": "The change takes effect as if the person made it, and the task proposal is gone. A task proposal with a tile, or with options of which the yes names one, needs canvases: its tile is made and put on each, at the first free spot of each form, at the size the task proposal gives (square when it gives none); task, tile and room on every canvas are checked before anything is saved. No canvases keeps the tile on no canvas, and saves its task off: nothing runs until the tile is placed. A task proposal that changes a tile (widget) names no canvases: the tile and its task become the proposal's, on the canvases it stands on, refused when it is gone.",
+      "input": {
+        "type": "object", "additionalProperties": false, "required": ["id"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" }, "flows": { "$ref": "#/$defs/accepted" },
+          "canvases": { "type": "array", "items": { "$ref": "#/$defs/canvasId" }, "description": "The canvases the tile goes on, each once: needed with a new tile (none keeps it on no canvas), refused without one and for a change to a tile." },
+          "option": { "type": "integer", "minimum": 0, "maximum": 2, "description": "Which of its options the person chose, from 0: needed when it offers options, refused when it does not." }
+        }
+      },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["id", "change", "name", "next", "tile", "placements", "tried"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" }, "change": { "enum": ["new", "change", "settings", "off", "remove"] }, "name": { "type": "string" }, "next": { "$ref": "#/$defs/next" },
+          "tile": { "type": ["integer", "null"], "description": "The tile made, or the tile changed; null without one." },
+          "placements": { "type": "array", "items": { "$ref": "#/$defs/placement" }, "description": "Every placement made, one per canvas." },
+          "tried": { "type": ["integer", "null"], "description": "For a new task: the run of the task proposal's latest try when it went well (outcome done), whose result the task starts with, its time and run the try's; the run stays in the log as the proposal's. Null otherwise: the task has no result until it runs." }
+        }
+      }
+    },
+    "proposal.no": {
+      "description": "The task proposal is dropped; no task changes.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" } } }
+    },
+    "source-proposal.list": {
+      "description": "The source proposals waiting for the person's yes or no, oldest first, each with what the source is from the catalogue. A conversation's are in its parts too.",
+      "input": { "type": "object", "additionalProperties": false },
+      "output": { "type": "object", "additionalProperties": false, "required": ["proposals"], "properties": { "proposals": { "type": "array", "items": { "$ref": "#/$defs/sourceProposal" } } } }
+    },
+    "source-proposal.added": {
+      "description": "The person said yes, and their device added the source at the connection engine (POST /packages there; a written one with POST /packages/import): the proposal is added once the connection engine lists the source as added (a written one: has this very copy imported), else refused and still waiting. This engine adds nothing. Said again of an added one, the same.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" } } },
+      "output": { "$ref": "#/$defs/sourceProposal" }
+    },
+    "source-proposal.file": {
+      "description": "The file of a source the assistant wrote, as a shared source is one (`readShared` of @yourcanvas/protocol/bundle), for the person's device to look at and import at the connection engine. Refused for a proposal from the catalogue.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["file"], "properties": { "file": { "type": "string" } } }
+    },
+    "source-proposal.no": {
+      "description": "The person said no: the proposal is declined and nothing is added. The assistant may propose the source again later. Said again of a declined one, the same.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" } } },
+      "output": { "$ref": "#/$defs/sourceProposal" }
+    },
+    "result.get": {
+      "description": "The task's latest result.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["task"], "properties": { "task": { "$ref": "#/$defs/name" } } },
+      "output": { "$ref": "#/$defs/result" }
+    },
+    "notes.get": {
+      "description": "The notes the task's runs keep.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["task"], "properties": { "task": { "$ref": "#/$defs/name" } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["task", "text"], "properties": { "task": { "type": "string" }, "text": { "type": "string" } } }
+    },
+    "run.list": {
+      "description": "One page of the log, newest first: every run, or one task's. For the next page, give the last run's id as `before`.",
+      "input": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "task": { "type": "string", "minLength": 1, "description": "Only this task's runs (also of a task removed since)." },
+          "before": { "$ref": "#/$defs/id", "description": "Only runs older than this one." },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
+        }
+      },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["runs", "more"],
+        "properties": { "runs": { "type": "array", "items": { "$ref": "#/$defs/run" } }, "more": { "type": "boolean", "description": "Older runs follow." } }
+      }
+    },
+    "run.get": {
+      "description": "One run: its log entry with the actions it asked for, its lines as the log shows them, and the result it set while that is the task's latest.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" } } },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["run", "lines", "result"],
+        "properties": {
+          "run": { "$ref": "#/$defs/run" },
+          "lines": { "type": "array", "items": { "type": "string" }, "description": "The run as the command line's log shows it, line by line." },
+          "result": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/result" }], "description": "null when it set none, or a later run's result replaced it." }
+        }
+      }
+    },
+    "run.cancel": {
+      "description": "Ends a waiting or running run at once: it leaves the queue, or its agent VM is stopped; a read under way ends first. The run is logged as \"cancelled\" and is not owed. Answers when it has ended.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["run", "outcome"], "properties": { "run": { "$ref": "#/$defs/id" }, "outcome": { "$ref": "codes.json#/$defs/outcome" } } }
+    },
+    "queue": {
+      "description": "What runs now, and what waits for its harness (one agent VM per harness at a time, unless the engine was started with more), each in order.",
+      "input": { "type": "object", "additionalProperties": false },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["running", "waiting"],
+        "properties": {
+          "running": { "type": "array", "items": { "$ref": "#/$defs/queued" }, "description": "Runs going on that do not wait for a harness, oldest first." },
+          "waiting": { "type": "array", "items": { "$ref": "#/$defs/queued" }, "description": "Runs waiting for their harness, per harness in the order their turns come." }
+        }
+      }
+    },
+    "sign-in.status": {
+      "description": "Per harness, how its sign-in stands. Never a token or part of one.",
+      "input": { "type": "object", "additionalProperties": false },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["signIns"],
+        "properties": {
+          "signIns": {
+            "type": "array",
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["harness", "state", "kind", "provider", "goodUntil", "renewedAt", "refusedAt"],
+              "properties": {
+                "harness": { "$ref": "#/$defs/harness" },
+                "state": { "enum": ["none", "present", "refused"], "description": "refused: the vendor refused to refresh it; the harness's tasks hold until a new one is taken in." },
+                "kind": { "enum": ["subscription", "key", null], "description": "key: never refreshed; Claude Code's and Codex's for the person's own model address, OpenCode's for its provider. subscription: refreshed by the engine; OpenCode's is an OpenCode account with OpenCode Go (provider go)." },
+                "provider": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/provider" }], "description": "The provider its model calls go to: for OpenCode the one its key is for. Never the key." },
+                "goodUntil": { "type": ["integer", "null"], "description": "Until when a subscription sign-in is good without a refresh; the engine refreshes it before." },
+                "renewedAt": { "type": ["integer", "null"], "description": "When it was last taken in or refreshed." },
+                "refusedAt": { "type": ["integer", "null"] }
+              }
+            }
+          }
+        }
+      }
+    },
+    "sign-in.take": {
+      "description": "Takes in the harness's sign-in: Claude Code's .credentials.json or a primaryApiKey; Codex's auth.json; OpenCode's { \"provider\": \"openrouter\" or \"go\", \"key\" } (OpenRouter or OpenCode Go), or its OpenCode account as OpenCode keeps it ({ \"type\": \"oauth\", \"access\", \"refresh\", \"expires\", ... }, which sign-in.start takes in itself). It replaces the one before, and what the engine saw of that one: its limit and its list of models.",
+      "input": {
+        "type": "object", "additionalProperties": false, "required": ["harness", "signIn"],
+        "properties": { "harness": { "$ref": "#/$defs/harness" }, "signIn": { "type": "object", "description": "The harness's own file, as JSON." } }
+      },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["harness", "kind", "provider"],
+        "properties": { "harness": { "$ref": "#/$defs/harness" }, "kind": { "enum": ["subscription", "key"], "description": "subscription: the engine refreshes it from now on, which ends it anywhere else." }, "provider": { "$ref": "#/$defs/provider" } }
+      }
+    },
+    "sign-in.remove": {
+      "description": "Takes a harness's key away (OpenCode's, or Claude Code's or Codex's key for another model address), with what the engine saw of it: its limit and its list of models. The harness cannot run until a sign-in is taken in again; its choice of model stays. A subscription is refused (take in another in its place); none is `not found`.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["harness"], "properties": { "harness": { "$ref": "#/$defs/harness" } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["harness"], "properties": { "harness": { "$ref": "#/$defs/harness" } } }
+    },
+    "sign-in.list": {
+      "description": "The harness sign-ins in a throw-away agent VM since the engine started: each harness's latest, under way or ended.",
+      "input": { "type": "object", "additionalProperties": false },
+      "output": { "type": "object", "additionalProperties": false, "required": ["signIns"], "properties": { "signIns": { "type": "array", "items": { "$ref": "#/$defs/signInVm" } } } }
+    },
+    "sign-in.start": {
+      "description": "Starts the harness's own sign-in in a throw-away agent VM, for a person's device; its link (and Codex's and OpenCode's one-time code) follow in sign-in.list. One at a time per harness: refused while one is under way. The file the harness writes is taken in as sign-in.take takes it; the VM and its folder go on every way out.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["harness"], "properties": { "harness": { "$ref": "#/$defs/signsIn" } } },
+      "output": { "$ref": "#/$defs/signInVm" }
+    },
+    "sign-in.answer": {
+      "description": "The code the harness's last page shows (Claude Code's `<code>#<state>`), pasted back to a sign-in that waits for it; invalid when it is not of that shape.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["harness", "code"], "properties": { "harness": { "$ref": "#/$defs/signsIn" }, "code": { "type": "string" } } },
+      "output": { "$ref": "#/$defs/signInVm" }
+    },
+    "sign-in.cancel": {
+      "description": "Ends a sign-in under way; answers once its VM and its folder are gone.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["harness"], "properties": { "harness": { "$ref": "#/$defs/signsIn" } } },
+      "output": { "$ref": "#/$defs/signInVm" }
+    },
+    "settings.get": {
+      "description": "Per harness, the person's advanced settings as taken in, a value that could hold a sign-in masked as \"(masked)\"; null when none were taken in. A device may ask for them, as Settings › Assistant › Advanced shows them (owner, 7 December 2026).",
+      "input": { "type": "object", "additionalProperties": false },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["settings"],
+        "properties": {
+          "settings": {
+            "type": "array",
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["harness", "settings", "model", "shielding"],
+              "properties": {
+                "harness": { "$ref": "#/$defs/harness" },
+                "settings": { "type": ["object", "null"] },
+                "model": { "type": ["string", "null"] },
+                "shielding": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "settings.take": {
+      "description": "Takes in the harness's advanced settings, laid over the generated ones from its next run; they replace the ones before (an empty object takes them all away). A device may set them from Settings › Assistant › Advanced (owner, 7 December 2026); a sign-in never goes in them.",
+      "input": {
+        "type": "object", "additionalProperties": false, "required": ["harness", "settings"],
+        "properties": { "harness": { "$ref": "#/$defs/harness" }, "settings": { "type": "object", "description": "Claude Code: its settings.json; Codex: its -c keys as an object of key: value; OpenCode: its opencode.json, with `baseURL` the person's own model address (OpenAI-compatible, such as Ollama's), where it runs with no key. A model address is https, or http on this computer or the home network, and never one of Your Canvas's own ports." } }
+      },
+      "output": { "$ref": "#/$defs/settingsOf" }
+    },
+    "conversation.start": {
+      "description": "Starts a conversation with the assistant on the default's harness, which it keeps for life (with \"switch\", its first message may move it to the other while the default cannot run). It has no messages yet. Refused without a default.",
+      "input": { "type": "object", "additionalProperties": false, "properties": { "title": { "type": "string", "minLength": 1, "maxLength": 200 } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["conversation"], "properties": { "conversation": { "$ref": "#/$defs/conversation" } } }
+    },
+    "conversation.list": {
+      "description": "Every conversation, oldest first.",
+      "input": { "type": "object", "additionalProperties": false },
+      "output": { "type": "object", "additionalProperties": false, "required": ["conversations"], "properties": { "conversations": { "type": "array", "items": { "$ref": "#/$defs/conversation" } } } }
+    },
+    "conversation.get": {
+      "description": "One conversation with its messages, oldest first, each with its answer, its run's times and the answer's parts; a part that names an action or a task proposal with what that is now.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["conversation", "messages"], "properties": { "conversation": { "$ref": "#/$defs/conversation" }, "messages": { "type": "array", "items": { "$ref": "#/$defs/message" } } } }
+    },
+    "conversation.send": {
+      "description": "Sends the person's message: one agent run that answers it, ahead of the runs waiting for its harness. Answers at once, with the message and its run; the stream of events carries the answer as it is written and the run's end. While the conversation answers another message, this one waits instead (the conversation's `waiting`) and answers with `waiting` true and no message or run yet (the second form of the answer): it runs as the next turn once that answer ends, also when it was stopped, and its event `message waiting` says when it starts. Refused while a message waits already (code `message waiting`): take that one back first (conversation.take-back).",
+      "input": {
+        "type": "object", "additionalProperties": false, "required": ["id", "text"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" }, "text": { "type": "string", "minLength": 1, "maxLength": 65536, "pattern": "\\S" },
+          "canvas": { "$ref": "#/$defs/canvasId", "description": "The canvas the person sees as they send it: the one whose text widgets the assistant may see and change in this answer. Left out, it changes none." },
+          "look": { "enum": ["glass", "paper"], "description": "The look of the canvas the person sees, as near as the two the assistant draws in: the assistant looks at a widget it makes in it (preview_widget), and the widgets the message is about are drawn in it. glass when left out." },
+          "widgets": {
+            "type": "array", "minItems": 1, "maxItems": 5,
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["tile"],
+              "properties": {
+                "tile": { "$ref": "#/$defs/id" },
+                "width": { "type": "integer", "minimum": 80, "maximum": 1440, "description": "Its width as the person's screen draws it, in CSS pixels: drawn at that size. Left out, at its size on a computer (or a phone with `narrow`)." },
+                "height": { "type": "integer", "minimum": 80, "maximum": 1440, "description": "Its height, as `width`." },
+                "written": { "type": "array", "maxItems": 40, "items": { "type": "string", "maxLength": 500 }, "description": "The lines this device writes into the widget's texts that hold a local value (greeting, date, your name) or another widget's value, in the order those texts come in its view, as it shows them now: drawn as given, as the device draws them." }
+              }
+            },
+            "description": "The widgets the message is about (\"Ask your assistant\" on a widget), each once: each is drawn at home at its size on the canvas the person sees (else its first), in `look`, as it is when the message is sent, and kept with the message; the assistant gets each one's picture and what it is (`look_at_widgets`). Refused for a tile on no canvas (code `widget gone`)."
+          },
+          "narrow": { "type": "boolean", "description": "The person's screen shows the canvas's narrow form (a phone): `widgets` are drawn at their narrow size. false when left out." },
+          "lang": { "type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$", "description": "The language the person's screen draws in: `widgets` are drawn in it (dates, numbers). en when left out." },
+          "timeZone": { "type": "string", "maxLength": 60, "description": "The time zone of the person's screen: `widgets` are drawn in it, and the assistant is told it when it differs from the person's (zone.get), as where the message comes from. Left out, `widgets` are drawn in the person's." }
+        }
+      },
+      "output": {
+        "oneOf": [
+          { "type": "object", "additionalProperties": false, "required": ["conversation", "message", "run"], "properties": { "conversation": { "$ref": "#/$defs/id" }, "message": { "$ref": "#/$defs/id" }, "run": { "$ref": "#/$defs/id" } } },
+          {
+            "type": "object", "additionalProperties": false, "required": ["conversation", "waiting"],
+            "description": "It waits for the answer the conversation gives now, and runs as the next turn: the event `message waiting` gives its message and run once it starts.",
+            "properties": { "conversation": { "$ref": "#/$defs/id" }, "waiting": { "const": true } }
+          }
+        ]
+      }
+    },
+    "conversation.picture": {
+      "description": "The picture the home kept of a widget a message is about, as it was drawn when the message was sent: a PNG, base64. Not found when the message has no such widget, or no picture of it.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["message", "index"], "properties": { "message": { "$ref": "#/$defs/id" }, "index": { "type": "integer", "minimum": 0, "maximum": 4, "description": "Its place in the message's widgets." } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["picture", "width", "height"], "properties": { "picture": { "type": "string", "description": "PNG, base64." }, "width": { "type": "integer", "minimum": 1 }, "height": { "type": "integer", "minimum": 1 } } }
+    },
+    "conversation.cancel": {
+      "description": "Cancels the message the conversation answers now, as run.cancel does. Answers when its run has ended. A message that waits is not cancelled with it: it runs next, unless the person takes it back.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["run", "outcome"], "properties": { "run": { "$ref": "#/$defs/id" }, "outcome": { "$ref": "codes.json#/$defs/outcome" } } }
+    },
+    "conversation.take-back": {
+      "description": "Takes back the message that waits in the conversation: it will not run. Answers with what it was, for the person to edit and send again. Refused when none waits (code `nothing waiting`): it started meanwhile, or was taken back.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" } } },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["conversation", "text", "widgets"],
+        "properties": { "conversation": { "$ref": "#/$defs/id" }, "text": { "type": "string" }, "widgets": { "type": "array", "items": { "$ref": "#/$defs/id" }, "description": "The tiles it was about, in their order." } }
+      }
+    },
+    "conversation.delete": {
+      "description": "Deletes a conversation: its messages, their answers, a message that waits and the harness's session files go; its runs stay in the log. Refused while it answers a message.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" } } }
+    },
+    "canvas.list": {
+      "description": "The canvases, in their order.",
+      "input": { "type": "object", "additionalProperties": false },
+      "output": { "type": "object", "additionalProperties": false, "required": ["canvases"], "properties": { "canvases": { "type": "array", "items": { "$ref": "#/$defs/canvas" } } } }
+    },
+    "canvas.get": {
+      "description": "One canvas and its placements, each with its tile as a client draws it: its values from its task's latest result, how old they are, what is wrong, and the source line.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/canvasId" } } },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["canvas", "placements"],
+        "properties": {
+          "canvas": { "$ref": "#/$defs/canvas" },
+          "placements": {
+            "type": "array",
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["id", "canvas", "tile", "look", "places"],
+              "properties": {
+                "id": { "$ref": "#/$defs/id" }, "canvas": { "$ref": "#/$defs/canvasId" }, "look": { "type": "string" }, "places": { "$ref": "#/$defs/places" },
+                "tile": { "$ref": "#/$defs/drawnTile" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "canvas.add": {
+      "description": "A new canvas, last among the canvases; at most 20. Its wall is the photo lake-mcdonald and its text white unless given; an own photo is given as `upload`, never by the id of another canvas's. It comes with a greeting widget unless `greeting` is false.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["name"], "properties": { "name": { "$ref": "#/$defs/canvasName" }, "wall": { "$ref": "#/$defs/wallGiven" }, "text": { "$ref": "#/$defs/colour" }, "purpose": { "$ref": "#/$defs/purpose" }, "greeting": { "type": "boolean", "description": "false: an empty canvas, with no greeting widget (the introduction's Start with an empty canvas)." } } },
+      "output": { "$ref": "#/$defs/canvasOut" }
+    },
+    "canvas.rename": {
+      "description": "The canvas gets another name.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id", "name"], "properties": { "id": { "$ref": "#/$defs/canvasId" }, "name": { "$ref": "#/$defs/canvasName" } } },
+      "output": { "$ref": "#/$defs/canvasOut" }
+    },
+    "canvas.move": {
+      "description": "The canvas moves to its place among the canvases (the last when past the end); the others keep their order.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id", "position"], "properties": { "id": { "$ref": "#/$defs/canvasId" }, "position": { "type": "integer", "minimum": 0 } } },
+      "output": { "$ref": "#/$defs/canvasOut" }
+    },
+    "canvas.style": {
+      "description": "The canvas's wall, its text's colour, or both.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "minProperties": 2, "properties": { "id": { "$ref": "#/$defs/canvasId" }, "wall": { "$ref": "#/$defs/wallGiven" }, "text": { "$ref": "#/$defs/colour" } } },
+      "output": { "$ref": "#/$defs/canvasOut" }
+    },
+    "canvas.remove": {
+      "description": "The canvas and its placements go; its tiles stay, in the Library, but the text widgets with no task that stood on no other canvas, which are thrown away. A task no tile on a canvas shows any more is switched off, and stays.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/canvasId" }, "dryRun": { "type": "boolean", "description": "Changes nothing: answers what it would do." } } },
+      "output": { "$ref": "#/$defs/leftOn" }
+    },
+    "canvas.clear": {
+      "description": "Every widget comes off the canvas in one write; the canvas and the tiles stay, the tiles in the Library, but the text widgets with no task that leave their last canvas, which are thrown away. A task no tile on a canvas shows any more is switched off. To undo, placement.add puts each back at its places, after tile.add made each thrown away again.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/canvasId" }, "dryRun": { "type": "boolean", "description": "Changes nothing: answers what it would do." } } },
+      "output": { "$ref": "#/$defs/leftOn" }
+    },
+    "canvas.tidy": {
+      "description": "Tidy up: the widgets of one form of the canvas put together without gaps, in one write. In reading order (top to bottom, then left to right) each goes to the first free spot from the top left, at its size; on wide clear of the day's area. The other forms stay as they are. The answer is that form's whole layout, as placement.place gives it.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id", "form"], "properties": { "id": { "$ref": "#/$defs/canvasId" }, "form": { "$ref": "#/$defs/form" } } },
+      "output": { "$ref": "#/$defs/layoutOut" }
+    },
+    "library.list": {
+      "description": "The Library: every tile there is, on a canvas or not, in the order made (at most 200, no paging). Per tile what the Library knows of it, the canvases it stands on, what it draws now exactly as canvas.get draws a placement's tile, a label and its task. A tile on no canvas does not refresh: its task is off. A text widget with no task is not listed: it belongs to its canvas, and is thrown away when it leaves its last one.",
+      "input": { "type": "object", "additionalProperties": false },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["tiles"],
+        "properties": {
+          "tiles": {
+            "type": "array",
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["id", "origin", "madeAt", "leftAt", "canvases", "tile", "label", "task"],
+              "properties": {
+                "id": { "$ref": "#/$defs/id" },
+                "origin": { "$ref": "#/$defs/origin" },
+                "madeAt": { "type": "integer", "description": "When it was made." },
+                "leftAt": { "type": ["integer", "null"], "description": "When it left its last canvas; null while it stands on one, and for one never placed." },
+                "canvases": { "type": "array", "items": { "$ref": "#/$defs/canvasId" }, "description": "The canvases it stands on; none in the Library only." },
+                "tile": { "$ref": "#/$defs/drawnTile" },
+                "label": { "type": "string", "description": "The task's name; for a tile with no task its header's label, else text (a widget of its own with no task, such as a text or photo widget), for the client to say in the person's language." },
+                "task": {
+                  "oneOf": [
+                    { "type": "null" },
+                    {
+                      "type": "object", "additionalProperties": false, "required": ["name", "kind", "when", "on", "ai"],
+                      "properties": {
+                        "name": { "type": "string" }, "kind": { "$ref": "#/$defs/kind" },
+                        "when": { "oneOf": [{ "const": "by hand" }, { "type": "object", "required": ["rrule", "timeZone"], "properties": { "rrule": { "type": "string" }, "timeZone": { "type": "string" } } }] },
+                        "on": { "type": "boolean" },
+                        "ai": { "type": "boolean", "description": "Whether a run of it may start a harness, and so use AI: every kind but a fixed run, and a fixed run with an AI step." }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tile.list": {
+      "description": "Every tile, as given, with the canvases it stands on (none for a tile not placed yet), and whether a tile from the gallery was customised.",
+      "input": { "type": "object", "additionalProperties": false },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["tiles"],
+        "properties": {
+          "tiles": {
+            "type": "array",
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["id", "task", "view", "canvases", "origin"],
+              "properties": {
+                "id": { "$ref": "#/$defs/id" }, "task": { "type": ["string", "null"] }, "view": { "$ref": "#/$defs/view" }, "origin": { "$ref": "#/$defs/origin" }, "detail": { "type": "object" }, "aside": { "type": "object" }, "kind": { "const": "text" },
+                "label": { "type": "string" }, "sub": { "type": "string" }, "foot": { "type": "string" }, "hidden": { "type": "array", "items": { "type": "string" } },
+                "canvases": { "type": "array", "items": { "$ref": "#/$defs/canvasId" } },
+                "customised": { "const": true, "description": "A tile made from the gallery whose widget the person or their assistant changed since: more than its settings' values, look and size. It stays on its version, with no newer one offered (owner, 11 December 2026). Left out otherwise." }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tile.add": {
+      "description": "A new tile, on no canvas yet; at most 200. Its view is checked by itself and against its task's steps. Its task is switched off when no tile on a canvas shows it: on no canvas it does not refresh.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["tile"], "properties": { "tile": { "$ref": "#/$defs/tileGiven" } } },
+      "output": { "$ref": "#/$defs/tileOut" }
+    },
+    "tile.edit": {
+      "description": "The tile becomes this one, on the canvases it stands on. A task it no longer shows is switched off when no other tile on a canvas shows it; a task it now shows on a canvas, where none did, is switched on as placement.add switches it on.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id", "tile"], "properties": { "id": { "$ref": "#/$defs/id" }, "tile": { "$ref": "#/$defs/tileGiven" } } },
+      "output": { "$ref": "#/$defs/tileOut" }
+    },
+    "tile.remove": {
+      "description": "Throws the tile away, from the Library: it goes from every canvas it stood on. Its task goes with it when no other tile shows it, as task.remove removes it (its result, notes and check; its runs stay in the log), refused while that task runs; else the task is switched off when no tile on a canvas shows it any more.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" } } },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["id", "canvases", "taskOff", "taskRemoved"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" }, "canvases": { "type": "array", "items": { "$ref": "#/$defs/canvasId" }, "description": "The canvases it stood on." },
+          "taskOff": { "type": ["string", "null"], "description": "The task this switched off: another tile still shows it, none on a canvas." },
+          "taskRemoved": { "type": ["string", "null"], "description": "The task that went with it, its last tile." }
+        }
+      }
+    },
+    "tile.open": {
+      "description": "Opens a tile: without item, the widget opened (its detail's view, else its view), resolved from its task's latest result; with item, the key of an item of its opening list (drawnTile.hasDetail, each item's key), that item's view after the detail's read, run now for that item with its input from the item. With limit and no item, the list it opens with read once more with that limit, its input otherwise as its step has it, run now without running the task, for a list that pages (pages); what that read gave stays the tile's while its task's latest result is the same, so an item of a later page opens too. Refused when the tile has no such read (opens no item), when the latest result no longer holds the item (item gone), when its list does not page (opens no more), and when the read does not go well (open failed, with its outcome). The read is never an action; what it gives is kept at most ten minutes, sealed with a key that a restart of the engine forgets, so the same item opens again without a new read.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["tile"], "properties": { "tile": { "$ref": "#/$defs/id" }, "item": { "type": "string", "minLength": 1, "maxLength": 64 }, "limit": { "type": "integer", "minimum": 2, "maximum": 500, "description": "Without item: the rows to read the list it opens with, at most its pages.most." } } },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["view"],
+        "properties": {
+          "view": { "$ref": "#/$defs/resolved" }, "at": { "$ref": "#/$defs/time", "description": "When the item's read ran; left out without item." },
+          "pages": {
+            "type": "object", "additionalProperties": false, "required": ["shown", "most"],
+            "description": "Without item, when the list it opens with comes straight from one read step of its task that pages (the connection engine's Operation.pages): how far that list is read. Absent for any other widget.",
+            "properties": {
+              "shown": { "type": "integer", "minimum": 0, "description": "The rows that list has now." },
+              "next": { "type": "integer", "minimum": 2, "maximum": 500, "description": "The limit to read the next page with; absent at the end: the site gave fewer than asked, or most are read." },
+              "most": { "type": "integer", "minimum": 2, "maximum": 500, "description": "The most rows that list reads." }
+            }
+          }
+        }
+      }
+    },
+    "tile.aside": {
+      "description": "Sets an item aside: the tile's aside action asked of the connection engine for the item with this key (each keyed item's key, as tile.open takes it), its input made from the item in the task's latest result or a page read further. It asks as the task's runs do, so the action's switch and its Ask first or Without asking hold; an action that sends out (sendsOut) always asks first. No run of the task: the action is followed by its id. While it waits the item is drawn with aside \"waiting\"; once it is done the item is left out until the values at aside.back change, and when the source no longer lists it, it is forgotten. Refused when the tile sets nothing aside (sets no item aside), when the latest result no longer holds the item (item gone), and as the connection engine refuses the ask (action off, ...).",
+      "input": {
+        "type": "object", "additionalProperties": false, "required": ["tile", "item"],
+        "properties": {
+          "tile": { "$ref": "#/$defs/id" }, "item": { "type": "string", "minLength": 1, "maxLength": 64 },
+          "typed": { "type": "object", "maxProperties": 10, "additionalProperties": { "type": "string", "maxLength": 2000 }, "description": "What the person typed in the opened item's text fields for the action, by each field's name: every field aside.act.input takes, plain text, not empty, within the field's most. Put into the action's input as it is; the approval shows it exactly. Refused when it does not fit (typed wrong)." }
+        }
+      },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["action", "status"],
+        "properties": {
+          "action": { "type": "string", "description": "The action's id at the connection engine: what the approval card opens while it is pending." },
+          "status": { "enum": ["pending", "running", "asking", "done", "failed", "uncertain", "denied", "expired"], "description": "As the connection engine answered: pending waits for the person's approval, running runs on a grant (Without asking), asking waits on the person's answer to an MCP server." }
+        }
+      }
+    },
+    "tile.again": {
+      "description": "The person asks the task's AI step again about an opened item, in their own words (a text field for ai): the item with this key in the task's latest result. A run by hand that reads nothing and runs no action: each read's and action's output is taken from the latest result as it is, the list steps are made again, and only that item goes to the AI step, with the words as the person's ask and its value so far among its data. Its new value is kept as any run's, until a watch field changes. The task's latest result is made again and stays that of the run that read it (its run), with the new time. Answers when the run has ended, as task.run, with the item's key in the list it opens with after it (null when it left that list, or the run set no result). Refused while a run of the task goes on (task running), when the tile has no such field (asks nothing again), when the item is gone (item gone) and when the words do not fit (typed wrong).",
+      "input": {
+        "type": "object", "additionalProperties": false, "required": ["tile", "item", "text"],
+        "properties": { "tile": { "$ref": "#/$defs/id" }, "item": { "type": "string", "minLength": 1, "maxLength": 64 }, "text": { "type": "string", "minLength": 1, "maxLength": 2000 } }
+      },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["run", "task", "outcome", "ok", "resultSet", "item"],
+        "properties": {
+          "run": { "$ref": "#/$defs/id" }, "task": { "type": "string" }, "outcome": { "$ref": "codes.json#/$defs/outcome" }, "ok": { "type": "boolean" }, "resultSet": { "type": "boolean" },
+          "item": { "type": ["string", "null"], "description": "The item's key in the list the widget opens with, after the run; null when it is not there." }
+        }
+      }
+    },
+    "placement.add": {
+      "description": "Puts a tile on each of the canvases named, once per canvas, at most 40 a canvas, in one write: all or none. Its task, off since no tile on a canvas showed it, is switched on again. Without places it comes at the first free spot of each form, square; with places (as placement.remove or canvas.clear took it off) it goes there in each form and what is in the way is pushed down, as placement.place does.",
+      "input": {
+        "type": "object", "additionalProperties": false, "required": ["tile", "canvases"],
+        "properties": {
+          "tile": { "$ref": "#/$defs/id" }, "canvases": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/canvasId" } },
+          "look": { "$ref": "#/$defs/look" }, "places": { "$ref": "#/$defs/places" }
+        }
+      },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["placements", "taskOn"],
+        "properties": {
+          "placements": { "type": "array", "items": { "$ref": "#/$defs/placement" } },
+          "taskOn": { "type": ["string", "null"], "description": "The task this switched on again, off since no tile on a canvas showed it: a fixed run is read once at once (run started on the stream), another kind only scheduled again. A task the person switched off stays off: null." }
+        }
+      }
+    },
+    "placement.place": {
+      "description": "Puts one widget at a place in one form, moved or resized to any size from one unit to four each way in that form (grid; another is refused): what it then overlaps moves down, and what that overlaps, and so on; the rest stays, and a gap may stay. One write; refused when something would be pushed past the last row. The answer is that form's whole layout of the canvas, which a client takes as it is.",
+      "input": {
+        "type": "object", "additionalProperties": false, "required": ["id", "form", "x", "y", "w", "h"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" }, "form": { "$ref": "#/$defs/form" },
+          "x": { "type": "integer", "minimum": 0 }, "y": { "type": "integer", "minimum": 0 }, "w": { "type": "integer", "minimum": 2, "maximum": 16 }, "h": { "type": "integer", "minimum": 2, "maximum": 16 }
+        }
+      },
+      "output": { "$ref": "#/$defs/layoutOut" }
+    },
+    "placement.style": {
+      "description": "The tile gets another look on this canvas; on its other canvases it keeps its own.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id", "look"], "properties": { "id": { "$ref": "#/$defs/id" }, "look": { "$ref": "#/$defs/look" } } },
+      "output": { "$ref": "#/$defs/placementOut" }
+    },
+    "placement.remove": {
+      "description": "Takes the tile off this canvas; the tile stays, from its last canvas in the Library, but a text widget with no task, which is thrown away. Its task is switched off when no tile on a canvas shows it any more; the task stays, with its log and permissions.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" }, "dryRun": { "type": "boolean", "description": "Changes nothing: answers what it would do." } } },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["id", "taskOff", "thrownAway"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" }, "taskOff": { "type": ["string", "null"], "description": "The task this switched off." },
+          "thrownAway": { "type": "boolean", "description": "A text widget with no task that left its last canvas: thrown away, not kept in the Library. To undo, tile.add makes it again." }
+        }
+      }
+    },
+    "widget.check": {
+      "description": "Checks a widget file (widget.schema.json) by itself and against the operations the connection engine lists now: each step a read of a source that comes with Your Canvas, its inputs and the samples of its answers fitting, its tile's paths in the reads' output, its sample one the tile can be drawn from. Answers with what the engine derives, never the file: the sources it needs (places too when it asks for a place), its reads, how often it reads, and that it uses no AI. invalid, in words, for a file that does not fit; a newer format says it needs a newer Your Canvas.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["widget"], "properties": { "widget": { "type": "object", "description": "The widget file, as JSON." } } },
+      "output": { "$ref": "#/$defs/widgetDerived" }
+    },
+    "gallery.take": {
+      "x-host": true,
+      "description": "The gallery's list of widgets (index.json, format 2), as the supervisor verified it: given at each start of the engine and with each new list (V21, owner, 8 December 2026). The engine checks every widget of it in one pass, as widget.check checks one, reading the connection engine's operations and catalogue once, and keeps the results in its store; again when a source or the catalogue changes (the connection engine's events), when the engines were not ready, and at least once an hour. For the host only.",
+      "input": {
+        "type": "object", "additionalProperties": false, "required": ["index"],
+        "properties": { "index": { "type": "object", "required": ["serial", "widgets"], "properties": { "serial": { "type": "integer", "minimum": 1 }, "widgets": { "type": "array" } } } }
+      },
+      "output": { "type": "object", "additionalProperties": false, "required": ["serial"], "properties": { "serial": { "type": "integer" } } }
+    },
+    "gallery.checks": {
+      "description": "The widgets of the gallery's list as the engine last checked them all, at once: the serial of the list they are of (null before any), per widget id its check, and `checking` while a newer pass is under way (a new list, a source or the catalogue changed, the engines not ready yet), whose results come with the event `gallery checked`. A widget of the list with no check here waits. A home without internet answers from what it kept, also after a restart.",
+      "input": { "type": "object", "additionalProperties": false },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["serial", "checking", "checks"],
+        "properties": {
+          "serial": { "type": ["integer", "null"] },
+          "checking": { "type": "boolean" },
+          "checks": { "type": "object", "additionalProperties": { "$ref": "#/$defs/galleryCheck" } }
+        }
+      }
+    },
+    "widget.make": {
+      "description": "Makes a widget from a file with the person's answers, in their language: the task (a fixed run, its name and the tile's fixed texts in that language, placeholders filled in, the person's own from then on), its tile, and a placement on each canvas named at the first free spot of each form, of the file's size and look; as a yes to a task proposal makes them, all or none. The file is checked as widget.check checks it first. Nothing is read: run the task (task.run) to show its first result. With replaces, a newer version of the same widget takes the place of a tile made from the gallery: that tile keeps its id, placements and look and gets the new task, tile and origin; the new task keeps the old one's name, and the old task goes unless another tile shows it. Refused while the tile's task runs (task running), and for a tile not made from this widget in the gallery or already at this version or a later one (widget cannot make).",
+      "input": {
+        "type": "object", "additionalProperties": false, "required": ["widget", "answers", "accounts", "canvases"],
+        "if": { "required": ["replaces"] }, "then": { "properties": { "canvases": { "maxItems": 0 } } }, "else": { "properties": { "canvases": { "minItems": 1 } } },
+        "properties": {
+          "widget": { "type": "object", "description": "The widget file, as JSON." },
+          "settings": { "type": "object", "description": "Per setting of the file, its value; one with a default may be left out (it takes its default), one without may not. They go onto the task with what each is, in the person's language." },
+          "answers": { "type": "object", "description": "Per question of the file (asks), the person's answer: an https address, or a short text." },
+          "lang": { "type": "string", "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$", "description": "The person's language, a BCP 47 tag: the file's words in it, falling back to a shorter tag, then English. English when left out." },
+          "accounts": { "type": "object", "additionalProperties": { "type": "string", "minLength": 1 }, "description": "Per source the steps read, the connection engine's account (an open source's connection) to read it with; its settings must be those the answers give." },
+          "timeZone": { "type": "string", "minLength": 1, "description": "The time zone of the schedule. The person's (zone.get) when left out." },
+          "canvases": { "type": "array", "items": { "$ref": "#/$defs/canvasId" }, "description": "At least one; none with replaces." },
+          "replaces": { "$ref": "#/$defs/id", "description": "A tile made from an older version of this widget, which this one takes the place of." },
+          "attempt": { "type": "string", "pattern": "^[A-Za-z0-9_-]{16,64}$", "description": "One key per attempt to add this widget, made by the client (random, as 32 hex digits): sent again with the same key, as after an answer that was lost, it gives back what that attempt made, the same answer, and makes nothing more." }
+        }
+      },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["name", "next", "tile", "placements"],
+        "properties": { "name": { "type": "string", "description": "The task made." }, "next": { "$ref": "#/$defs/next" }, "tile": { "$ref": "#/$defs/id" }, "placements": { "type": "array", "items": { "$ref": "#/$defs/placement" } } }
+      }
+    },
+    "name.get": {
+      "description": "What the person wants to be called: one name per home, the same on every device; null when none is set. The assistant calls them by it.",
+      "input": { "type": "object", "additionalProperties": false },
+      "output": { "type": "object", "additionalProperties": false, "required": ["name"], "properties": { "name": { "$ref": "#/$defs/personName" } } }
+    },
+    "name.set": {
+      "description": "Sets what the person wants to be called, trimmed: one line of 1 to 40 characters; null clears it. Every device follows (name changed).",
+      "input": { "type": "object", "additionalProperties": false, "required": ["name"], "properties": { "name": { "type": ["string", "null"], "description": "As the person typed it; trimmed, it must be 1 to 40 characters on one line." } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["name"], "properties": { "name": { "$ref": "#/$defs/personName" } } }
+    },
+    "city.get": {
+      "description": "Where the person wakes up: one city per home, as they typed it in the introduction or Settings; null when none is set. The assistant takes it as where they live, and Discover's question for a place starts with it.",
+      "input": { "type": "object", "additionalProperties": false },
+      "output": { "type": "object", "additionalProperties": false, "required": ["city"], "properties": { "city": { "$ref": "#/$defs/city" } } }
+    },
+    "city.set": {
+      "description": "Sets where the person wakes up, trimmed: one line of 1 to 100 characters; null clears it (code `city invalid` otherwise).",
+      "input": { "type": "object", "additionalProperties": false, "required": ["city"], "properties": { "city": { "type": ["string", "null"], "description": "As the person typed it." } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["city"], "properties": { "city": { "$ref": "#/$defs/city" } } }
+    },
+    "zone.get": {
+      "description": "The person's time zone: one per home, set by the first device that asks (zone.set with ifUnset) and changed only in Settings; null when none is set. The home judges \"today\" in it for widgets and tasks that run by hand, text widgets and checks; the assistant takes it as the person's and new tasks take it. A task's own schedule keeps its zone. While none is set, the engine's own zone counts.",
+      "input": { "type": "object", "additionalProperties": false, "properties": {} },
+      "output": { "type": "object", "additionalProperties": false, "required": ["zone"], "properties": { "zone": { "$ref": "#/$defs/zone" } } }
+    },
+    "zone.set": {
+      "description": "Sets the person's time zone (code `zone invalid` for a name that is not an IANA time zone, such as PST or +01:00). With ifUnset, only when none is set: the zone kept is given back either way. Tasks already scheduled keep their own zone.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["zone"], "properties": { "zone": { "type": "string", "maxLength": 60, "description": "An IANA time zone, such as Europe/Amsterdam." }, "ifUnset": { "const": true, "description": "Set it only when none is set yet: a device's own zone at start." } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["zone"], "properties": { "zone": { "type": "string", "description": "The zone kept." } } }
+    },
+    "instructions.get": {
+      "description": "The person's own instructions for their assistant, one text of at most 4,000 characters (\"\" when none), when it was last saved (null never), and which runs read it and the memory.",
+      "input": { "type": "object", "additionalProperties": false },
+      "output": { "type": "object", "additionalProperties": false, "required": ["text", "at", "uses"], "properties": { "text": { "type": "string" }, "at": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/time" }] }, "uses": { "$ref": "#/$defs/memoryUses" } } }
+    },
+    "instructions.set": {
+      "description": "Saves the instructions: at most 4,000 characters (code `too long`), no key, password or code (code `looks secret`). `base` is the text the person started from, as instructions.get gave it: refused when it is not the text now (code `instructions changed`), so an older screen never overwrites a newer text. An instructions proposal waiting from another text then no longer applies. Every device follows (memory changed).",
+      "input": { "type": "object", "additionalProperties": false, "required": ["text", "base"], "properties": { "text": { "type": "string" }, "base": { "type": "string" } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["text", "at"], "properties": { "text": { "type": "string" }, "at": { "$ref": "#/$defs/time" } } }
+    },
+    "memory.uses": {
+      "description": "Switches which runs read the instructions and the memory; only the switches it names change.",
+      "input": { "type": "object", "additionalProperties": false, "properties": { "instructions": { "type": "object", "additionalProperties": false, "properties": { "oneQuestion": { "type": "boolean" }, "agentRun": { "type": "boolean" } } }, "memory": { "type": "object", "additionalProperties": false, "properties": { "oneQuestion": { "type": "boolean" }, "agentRun": { "type": "boolean" } } } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["uses"], "properties": { "uses": { "$ref": "#/$defs/memoryUses" } } }
+    },
+    "memory.list": {
+      "description": "The person's memory: the facts, pinned first, then newest first; the proposals still waiting in any conversation, newest first (Pending suggestions); which runs read it; and how many facts a home keeps.",
+      "input": { "type": "object", "additionalProperties": false },
+      "output": { "type": "object", "additionalProperties": false, "required": ["facts", "waiting", "uses", "most"], "properties": { "facts": { "type": "array", "items": { "$ref": "#/$defs/fact" } }, "waiting": { "type": "array", "items": { "$ref": "#/$defs/waitingProposal" } }, "uses": { "$ref": "#/$defs/memoryUses" }, "most": { "type": "integer" } } }
+    },
+    "memory.add": {
+      "description": "Adds a fact the person typed: one line of at most 300 characters (code `too long`), no key, password or code (code `looks secret`), for everywhere or an account the connection engine lists; refused when the memory is full (code `memory full`).",
+      "input": { "type": "object", "additionalProperties": false, "required": ["text", "scope"], "properties": { "text": { "type": "string" }, "scope": { "$ref": "#/$defs/factScope" } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["fact"], "properties": { "fact": { "$ref": "#/$defs/fact" } } }
+    },
+    "memory.edit": {
+      "description": "Changes a fact: its text, its scope, whether it is pinned; what it does not name stays. A new text or scope makes it the person's (its Undo in the chat no longer applies).",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" }, "text": { "type": "string" }, "scope": { "$ref": "#/$defs/factScope" }, "pinned": { "type": "boolean" } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["fact"], "properties": { "fact": { "$ref": "#/$defs/fact" } } }
+    },
+    "memory.remove": {
+      "description": "Forgets a fact.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" } } }
+    },
+    "memory.clear": {
+      "description": "Forgets every fact, and settles every memory proposal waiting (replaced). The instructions and their proposals stay: they have their own box.",
+      "input": { "type": "object", "additionalProperties": false },
+      "output": { "type": "object", "additionalProperties": false }
+    },
+    "memory.export": {
+      "description": "The instructions and the facts as a file the person saves, for themselves: never part of a canvas file or a diagnosis.",
+      "input": { "type": "object", "additionalProperties": false },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["file"],
+        "properties": {
+          "file": {
+            "type": "object", "additionalProperties": false, "required": ["format", "exportedAt", "instructions", "facts"],
+            "properties": {
+              "format": { "const": 1 },
+              "exportedAt": { "$ref": "#/$defs/time" },
+              "instructions": { "type": "string" },
+              "facts": { "type": "array", "items": { "type": "object", "additionalProperties": false, "required": ["text", "scope", "pinned", "at"], "properties": { "text": { "type": "string" }, "scope": { "oneOf": [{ "const": "everywhere" }, { "type": "object", "additionalProperties": false, "required": ["account"], "properties": { "account": { "type": ["string", "null"], "description": "The account's name; null when it is no longer listed." } } }] }, "pinned": { "type": "boolean" }, "at": { "$ref": "#/$defs/time" } } } }
+            }
+          }
+        }
+      }
+    },
+    "memory.accept": {
+      "description": "Applies an instructions or memory proposal, from its card, as if the person made the change. Refused when it no longer waits (code `proposal settled`); an instructions proposal made from another text than the one now (code `instructions changed`); a memory proposal that changes or forgets a fact changed or gone since (code `fact changed`); a new fact past the limit (code `memory full`).",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" } } }
+    },
+    "memory.decline": {
+      "description": "Declines an instructions or memory proposal; nothing changes. Refused when it no longer waits (code `proposal settled`).",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" } } }
+    },
+    "memory.undo": {
+      "description": "Takes back a fact `remember` saved, while it is as it was saved (code `fact changed` otherwise): it is forgotten.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" } } }
+    },
+    "wall.get": {
+      "description": "An own photo a canvas shows (its wall `{ own }`), as the home keeps it: a JPEG, base64, with its size. An id names one photo for as long as a canvas shows it and never another, so a client may keep it by its id. Not found once no canvas shows it.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/id" } } },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["type", "photo", "width", "height"],
+        "properties": { "type": { "const": "image/jpeg" }, "photo": { "type": "string", "description": "JPEG, base64." }, "width": { "type": "integer", "minimum": 1 }, "height": { "type": "integer", "minimum": 1 } }
+      }
+    },
+    "canvas.export": {
+      "description": "The canvas as a file the person saves (contracts/canvas.schema.json, format 1): its name, what it is for, its wall (an own photo in it), its text's colour, its widgets with their places and looks, and the tasks behind them, which name the sources they read as slots with their source only. Never an account's id or name, an account's settings, a sign-in, a key, a result, notes or what a check kept. A widget that reads a source of an MCP server, or an account whose source is not known, stays behind, and so does a text widget that takes a value from one (`left`). Refused when the file would be larger than 950,000 bytes (code `canvas file too large`).",
+      "input": { "type": "object", "additionalProperties": false, "required": ["id"], "properties": { "id": { "$ref": "#/$defs/canvasId" } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["file", "left"], "properties": { "file": { "type": "object", "description": "As contracts/canvas.schema.json." }, "left": { "type": "integer", "minimum": 0, "description": "How many of its widgets stay behind." } } }
+    },
+    "canvas.import": {
+      "description": "A new canvas, last, from a canvas file (contracts/canvas.schema.json), all in one write or nothing. Each slot is read with the one account of its source here that is usable (signed in, or needing no sign-in) and has every read and action the file's tasks make on that slot; with none, or more than one, the slot gets an account id of its own that no account has, kept with its source, so its task reads nothing until task.reconnect moves it to an account the person picks. A task's name already taken gets a number after it. A task comes in on, and runs once now, only when every slot it reads has an account here and it is a fixed run whose steps and check only read (no action, no tool of an MCP server); every other comes in off by hand: one that needs a source, uses AI or acts. The flows between two accounts it has here must be accepted as task.edit takes them, all of the file's in one list (code `flows not accepted` with them); a flow with a slot that has none is accepted at task.reconnect. Refused when the file is not one (code `canvas file invalid`: also a slot no task reads, a task no widget shows, two widgets that overlap, a value from a widget that is not in it, a source of an MCP server), is of a later format (`canvas file newer`), is too large (`canvas file too large`), or a task or widget does not fit this home's reads (`canvas file does not fit`); and as canvas.add and tile.add refuse (`canvases at most`, `tiles at most`, `wall invalid`).",
+      "input": { "type": "object", "additionalProperties": false, "required": ["file"], "properties": { "file": { "type": "object", "description": "As contracts/canvas.schema.json; checked by the engine, which refuses it in a code." }, "flows": { "$ref": "#/$defs/flows", "description": "Every flow of the file's tasks as they read on this home, as the refusal `flows not accepted` gave them." } } },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["canvas", "tasks"],
+        "properties": {
+          "canvas": { "$ref": "#/$defs/canvas" },
+          "tasks": {
+            "type": "array",
+            "items": {
+              "type": "object", "additionalProperties": false, "required": ["name", "on", "needs"],
+              "properties": { "name": { "type": "string" }, "on": { "type": "boolean" }, "needs": { "type": "array", "items": { "type": "string" }, "description": "The sources it reads that have no account here yet." } }
+            }
+          }
+        }
+      }
+    },
+    "key.get": {
+      "x-host": true,
+      "description": "The engine's own Ed25519 public key, made first when there is none yet, for the host: the supervisor puts it on the connection engine's key list as `assistant-engine`, the id the engine signs its requests there with. It says the protocol number it speaks too, which the supervisor checks against its own before it takes the key. For the host only: never one of the commands a device may send through the front door.",
+      "input": { "type": "object", "additionalProperties": false },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["id", "publicKey", "protocol"],
+        "properties": {
+          "id": { "const": "assistant-engine", "description": "The device id it signs with at the connection engine." },
+          "publicKey": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$", "description": "The raw 32-byte Ed25519 public key, base64url." },
+          "protocol": { "type": "integer", "description": "The protocol number this engine speaks (`PROTOCOL` in @yourcanvas/protocol/signing)." }
+        }
+      }
+    },
+    "runs.hold": {
+      "x-host": true,
+      "description": "Before a restart, an update, a going back or a change of encryption, the host holds new runs and waits for the running ones to end (owner, 10 December 2026). With `on`, the engine starts no new run until `on` is false or it starts again: a scheduled run waits, a run by hand or a try is refused, a message in a conversation waits as one sent while it answers, and a conversation goes on after an approval later. It answers how many runs still go on; a run that waits for the person's approval of an action does not count. Asked again with `on` it holds still and answers anew. For the host only.",
+      "input": { "type": "object", "additionalProperties": false, "required": ["on"], "properties": { "on": { "type": "boolean" } } },
+      "output": {
+        "type": "object", "additionalProperties": false, "required": ["running"],
+        "properties": { "running": { "type": "integer", "minimum": 0, "description": "Runs that go on now, not counting those that wait for the person's approval." } }
+      }
+    },
+    "events": {
+      "description": "A stream: the connection stays open. The first line is the answer, with the time the stream began; then one line per event. With `after`, the events from that time on come first.",
+      "stream": true,
+      "input": { "type": "object", "additionalProperties": false, "properties": { "after": { "$ref": "#/$defs/time", "description": "Replay the events at or after this time (an event's `at`); a client drops the ids it has. Without it, only new events come." } } },
+      "output": { "type": "object", "additionalProperties": false, "required": ["at"], "properties": { "at": { "$ref": "#/$defs/time" } } }
+    }
+  },
+  "event": {
+    "type": "object", "additionalProperties": false, "required": ["id", "type", "at", "data"],
+    "properties": {
+      "id": { "type": "string", "description": "Unique per event: a replay gives the same id again." },
+      "type": { "enum": ["run started", "run queued", "run has its harness", "run finished", "task proposal made", "action waiting", "action settled", "aside changed", "sign-in renewed", "sign-in refused", "message part", "canvas changed", "library changed", "default changed", "choice changed", "run switched", "can run changed", "source proposal made", "source proposal settled", "name changed", "message waiting", "gallery checked", "memory changed"] },
+      "at": { "$ref": "#/$defs/time" },
+      "data": { "type": "object" }
+    }
+  },
+  "events": {
+    "run started": { "description": "A run began: its trigger fired.", "data": { "type": "object", "additionalProperties": false, "required": ["run", "task", "kind", "trigger"], "properties": { "run": { "$ref": "#/$defs/id" }, "task": { "type": "string" }, "kind": { "$ref": "#/$defs/kind" }, "trigger": { "enum": ["person", "schedule"] } } } },
+    "run queued": { "description": "A run began to wait for its harness.", "data": { "type": "object", "additionalProperties": false, "required": ["run", "task"], "properties": { "run": { "$ref": "#/$defs/id" }, "task": { "type": "string" } } } },
+    "run has its harness": { "description": "A run's turn on its harness came: its harness starts.", "data": { "type": "object", "additionalProperties": false, "required": ["run", "task"], "properties": { "run": { "$ref": "#/$defs/id" }, "task": { "type": "string" } } } },
+    "run finished": { "description": "A run ended, with its outcome.", "data": { "type": "object", "additionalProperties": false, "required": ["run", "task", "outcome"], "properties": { "run": { "$ref": "#/$defs/id" }, "task": { "type": "string" }, "outcome": { "$ref": "codes.json#/$defs/outcome" }, "quiet": { "const": true, "description": "Its task.run asked for `quiet`: the device that ran it shows its end, so no notice goes out. Left out otherwise." } } } },
+    "task proposal made": { "description": "An assistant made a task proposal. One settled since is not replayed.", "data": { "type": "object", "additionalProperties": false, "required": ["proposal", "change", "name", "from"], "properties": { "proposal": { "$ref": "#/$defs/id" }, "change": { "enum": ["new", "change", "settings", "off", "remove"] }, "name": { "type": "string" }, "from": { "type": "object", "required": ["task", "run"], "properties": { "task": { "type": "string" }, "run": { "$ref": "#/$defs/id" } } } } } },
+    "source proposal made": { "description": "An assistant proposed adding a source; it waits for the person's yes or no (source-proposal.list, or the conversation's part).", "data": { "type": "object", "additionalProperties": false, "required": ["proposal", "source", "from"], "properties": { "proposal": { "$ref": "#/$defs/id" }, "source": { "type": "string" }, "from": { "type": "object", "required": ["task", "run"], "properties": { "task": { "type": "string" }, "run": { "$ref": "#/$defs/id" } } } } } },
+    "source proposal settled": { "description": "A source proposal was added (the connection engine lists the source as added) or declined.", "data": { "type": "object", "additionalProperties": false, "required": ["proposal", "source", "state"], "properties": { "proposal": { "$ref": "#/$defs/id" }, "source": { "type": "string" }, "state": { "enum": ["added", "declined"] } } } },
+    "action waiting": { "description": "A run asked for an action; it waits for the person's approval in the connection engine.", "data": { "type": "object", "additionalProperties": false, "required": ["action", "run", "account", "operation", "expiresAt"], "properties": { "action": { "type": "string" }, "run": { "$ref": "#/$defs/id" }, "account": { "type": "string" }, "operation": { "type": "string" }, "expiresAt": { "$ref": "#/$defs/time" } } } },
+    "action settled": { "description": "What became of an action changed: running (approved), asking (MCP server question), denied, expired, done, failed, uncertain or gone. A replay gives only its latest status.", "data": { "type": "object", "additionalProperties": false, "required": ["action", "run", "status"], "properties": { "action": { "type": "string" }, "run": { "$ref": "#/$defs/id" }, "status": { "enum": ["running", "asking", "denied", "expired", "done", "failed", "uncertain", "gone"] } } } },
+    "aside changed": { "description": "An item was set aside (tile.aside), or what became of its action changed: the task's widgets draw it again. A replay gives only its latest status.", "data": { "type": "object", "additionalProperties": false, "required": ["task", "action", "status"], "properties": { "task": { "type": "string" }, "action": { "type": "string" }, "status": { "enum": ["pending", "running", "asking", "denied", "expired", "done", "failed", "uncertain", "gone"] } } } },
+    "sign-in renewed": { "description": "A harness's sign-in was taken in or refreshed. A replay gives only the latest per harness.", "data": { "type": "object", "additionalProperties": false, "required": ["harness"], "properties": { "harness": { "$ref": "#/$defs/harness" } } } },
+    "sign-in refused": { "description": "The vendor refused to refresh a harness's sign-in: its tasks hold until a new one is taken in.", "data": { "type": "object", "additionalProperties": false, "required": ["harness"], "properties": { "harness": { "$ref": "#/$defs/harness" } } } },
+    "message part": { "description": "A part of the answer to a person's message, as the harness gave it: its text, or a tool call; or as the engine put it there: a question, an action, a task proposal. The only event that carries content: the assistant's text, which may hold what it read.", "data": { "type": "object", "additionalProperties": false, "required": ["conversation", "message", "run", "part"], "properties": { "conversation": { "$ref": "#/$defs/id" }, "message": { "$ref": "#/$defs/id" }, "run": { "$ref": "#/$defs/id" }, "part": { "$ref": "#/$defs/part" } } } },
+    "message waiting": { "description": "A message the person sent while the conversation answered another: it waits (`waiting`), its turn started (`started`, with its message and run as conversation.send gives them), or the person took it back (`taken back`); a client reads the conversation again (conversation.get). A replay gives only each conversation's latest.", "data": { "type": "object", "additionalProperties": false, "required": ["conversation", "state", "message", "run"], "properties": { "conversation": { "$ref": "#/$defs/id" }, "state": { "enum": ["waiting", "started", "taken back"] }, "message": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }], "description": "Once it started; null otherwise." }, "run": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/id" }], "description": "Once it started; null otherwise." } } } },
+    "canvas changed": { "description": "A canvas, its placements or a tile on it changed, or it was removed: a client reads it again (canvas.get, canvas.list). A replay gives only each canvas's latest change.", "data": { "type": "object", "additionalProperties": false, "required": ["canvas", "removed"], "properties": { "canvas": { "$ref": "#/$defs/canvasId" }, "removed": { "type": "boolean" } } } },
+    "library changed": { "description": "A tile was made, changed or thrown away, or put on or taken from a canvas: what the Library lists changed, so a client reads it again (library.list). Not when a tile's task ran: run finished says that. A replay gives only its latest change.", "data": { "type": "object", "additionalProperties": false } },
+    "default changed": { "description": "The person set the default assistant: a client reads it again (default.get). A replay gives only its latest change.", "data": { "type": "object", "additionalProperties": false, "required": ["harness"], "properties": { "harness": { "$ref": "#/$defs/harness" } } } },
+    "name changed": { "description": "The person set or cleared what they want to be called: every device shows the new name. A replay gives only its latest change.", "data": { "type": "object", "additionalProperties": false, "required": ["name"], "properties": { "name": { "$ref": "#/$defs/personName" } } } },
+    "choice changed": { "description": "The person set a harness's choice of model and effort: a client reads it again (default.get). A replay gives only each harness's latest change.", "data": { "type": "object", "additionalProperties": false, "required": ["harness"], "properties": { "harness": { "$ref": "#/$defs/harness" } } } },
+    "can run changed": { "description": "A harness came to be able to run, or not: signed in, its sign-in refused, its model chosen or cleared (OpenCode), its limit used up or back. A replay gives only each harness's latest change.", "data": { "type": "object", "additionalProperties": false, "required": ["harness", "canRun", "why", "until"], "properties": { "harness": { "$ref": "#/$defs/harness" }, "canRun": { "type": "boolean" }, "why": { "$ref": "#/$defs/canRun/properties/why" }, "until": { "$ref": "#/$defs/canRun/properties/until" } } } },
+    "gallery checked": { "description": "The engine's checks of the gallery's widgets changed: a new list, or the same one checked again after a source or the catalogue changed; a client reads them again (gallery.checks), and the list when `serial` is not the one it has. A replay gives only the latest.", "data": { "type": "object", "additionalProperties": false, "required": ["serial"], "properties": { "serial": { "type": "integer" } } } },
+    "memory changed": { "description": "The instructions, the switches, a fact or a proposal changed: a client reads instructions.get and memory.list again, and an open conversation its cards and Undo lines (conversation.get). It carries no text. A replay gives only the latest.", "data": { "type": "object", "additionalProperties": false, "required": ["changes"], "properties": { "changes": { "type": "integer" } } } },
+    "run switched": { "description": "A run went to the other assistant in place of the default, which could not run (\"switch\"): from the default's harness, to the other's, and why, as a code. Each time it happens.", "data": { "type": "object", "additionalProperties": false, "required": ["run", "task", "from", "to", "reason"], "properties": { "run": { "$ref": "#/$defs/id" }, "task": { "type": "string" }, "from": { "$ref": "#/$defs/harness" }, "to": { "$ref": "#/$defs/harness" }, "reason": { "$ref": "#/$defs/switchReason" } } } }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "Aardbevingen",
+  "operations": {
+    "quakes.list": {
+      "title": "Aardbevingen in en rond Nederland",
+      "sends": "Niets van jou: yourcanvas vraagt de SeismicPortal van het EMSC (www.seismicportal.eu) om de bevingen in de regio, en die ziet je internetadres."
+    }
+  }
+}

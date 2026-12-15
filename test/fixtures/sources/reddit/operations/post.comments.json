@@ -1,0 +1,146 @@
+{
+  "id": "post.comments",
+  "title": "List a post's comments",
+  "description": "Opens one post on old.reddit.com by its id and lists the comments the page shows (nested replies included, in page order): author, text, score, time posted, the parent comment and a link. Collapsed \"load more comments\" are not expanded, and placeholder rows without a comment id are left out. Deleted comments have an empty author; hidden scores read as null; top-level comments have an empty parentId.",
+  "effect": "read",
+  "input": {
+    "type": "object",
+    "properties": {
+      "post": {
+        "type": "string",
+        "pattern": "^[a-z0-9]{4,12}$",
+        "description": "The post id, as in /comments/<id>/ (without t3_)."
+      },
+      "sort": {
+        "enum": [
+          "confidence",
+          "top",
+          "new",
+          "controversial",
+          "old",
+          "qa"
+        ]
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 500
+      }
+    },
+    "required": [
+      "post",
+      "limit"
+    ],
+    "additionalProperties": false
+  },
+  "output": {
+    "type": "object",
+    "properties": {
+      "comments": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^t1_"
+            },
+            "author": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "score": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "created": {
+              "type": "string",
+              "minLength": 1
+            },
+            "parentId": {
+              "type": "string"
+            },
+            "permalink": {
+              "type": "string",
+              "pattern": "^https://old\\.reddit\\.com/"
+            }
+          },
+          "required": [
+            "id",
+            "author",
+            "text",
+            "score",
+            "created",
+            "parentId",
+            "permalink"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "comments"
+    ],
+    "additionalProperties": false
+  },
+  "steps": [
+    {
+      "goto": "/comments/{input.post}/",
+      "query": {
+        "sort": "{input.sort}",
+        "limit": "500"
+      }
+    },
+    {
+      "extract": {
+        "comments": {
+          "css": "div.commentarea div.thing.comment",
+          "only": "[data-fullname^='t1_']",
+          "each": {
+            "id": {
+              "get": "@data-fullname"
+            },
+            "author": {
+              "get": "@data-author",
+              "default": ""
+            },
+            "text": {
+              "css": ":scope > div.entry div.usertext-body div.md",
+              "default": ""
+            },
+            "score": {
+              "css": ":scope > div.entry p.tagline span.score.unvoted",
+              "get": "@title",
+              "type": "number",
+              "default": null
+            },
+            "created": {
+              "css": ":scope > div.entry p.tagline time",
+              "get": "@datetime",
+              "type": "date"
+            },
+            "parentId": {
+              "up": "div.thing.comment[data-fullname^='t1_']",
+              "get": "@data-fullname",
+              "default": ""
+            },
+            "permalink": {
+              "get": "@data-permalink",
+              "type": "url"
+            }
+          }
+        }
+      },
+      "as": "post"
+    }
+  ],
+  "returns": "post",
+  "limit": "{input.limit}",
+  "empty": {
+    "selector": "div.commentarea p.error, div.commentarea div.sitetable.nestedlisting:empty"
+  }
+}

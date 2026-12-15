@@ -1,0 +1,36 @@
+{
+  "id": "x",
+  "name": "X",
+  "category": "social",
+  "origins": [
+    "https://x.com",
+    "https://abs.twimg.com"
+  ],
+  "loginOrigins": [
+    "https://client-api.arkoselabs.com",
+    "https://www.google.com",
+    "https://www.gstatic.com"
+  ],
+  "operationOrigins": [
+    "https://x.com"
+  ],
+  "login": {
+    "url": "https://x.com/home"
+  },
+  "account": {
+    "page": "a[data-testid='AppTabBar_Profile_Link']",
+    "get": "@href"
+  },
+  "signedOut": "[data-testid='loginButton'], input[autocomplete~='username'], a[href='/login']",
+  "challenge": "iframe[src*='arkoselabs'], #arkose_iframe, #challenge-stage",
+  "requests": [
+    {
+      "method": "POST",
+      "origin": "https://x.com",
+      "path": "/i/api/graphql/*/HomeTimeline"
+    }
+  ],
+  "pacing": {
+    "minIntervalMs": 5000
+  }
+}

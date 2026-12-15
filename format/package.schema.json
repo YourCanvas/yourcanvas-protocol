@@ -1,0 +1,1148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A package of the Your Canvas connection engine: source.json, one operations/<id>.json, or one words.<tag>.json, of a source with sign-in or of an open source",
+  "description": "Version 1 of the format. format/README.md explains every property and lists the rules this schema cannot express.",
+  "anyOf": [
+    { "$ref": "#/$defs/source" },
+    { "$ref": "#/$defs/operation" },
+    { "$ref": "#/$defs/openSource" },
+    { "$ref": "#/$defs/openOperation" },
+    { "$ref": "#/$defs/imapSource" },
+    { "$ref": "#/$defs/imapOperation" },
+    { "$ref": "#/$defs/words" },
+    { "$ref": "#/$defs/mcpSource" },
+    { "$ref": "#/$defs/mcpWords" }
+  ],
+  "$defs": {
+    "source": {
+      "description": "source.json: the site, its addresses, how its account is recognised, and its settings.",
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/id", "description": "The source's id, unique in the engine." },
+        "name": { "$ref": "#/$defs/personName", "description": "The site's name, for the person." },
+        "origins": { "$ref": "#/$defs/browserOrigins", "description": "What the browser may load; each entry stands for exactly that address, its scheme, host and port, or is a narrow pattern https://*.<suffix> (source format 14) for any one label under the suffix." },
+        "loginOrigins": { "$ref": "#/$defs/browserOrigins", "description": "What the browser may also load while a person signs in, as origins." },
+        "operationOrigins": { "$ref": "#/$defs/origins", "description": "Where an operation may go: exact origins, no subdomains." },
+        "login": { "$ref": "#/$defs/login" },
+        "account": {
+          "anyOf": [
+            { "$ref": "#/$defs/accountField" },
+            { "type": "array", "minItems": 1, "maxItems": 5, "items": { "$ref": "#/$defs/accountField" } }
+          ],
+          "description": "An extract value that gives the account's name and nothing else (use after and before where the page shows more), or a list of them tried in order (source format 18): the first sign-in names the account with it, and every later page's text must hold that name whole, in any case. Optional from source format 18."
+        },
+        "signedOut": { "$ref": "#/$defs/selector", "description": "A selector present only when nobody is signed in." },
+        "challenge": { "$ref": "#/$defs/selector", "description": "A selector present when the site asks for a person." },
+        "signedIn": { "$ref": "#/$defs/selector", "description": "A selector present only when someone is signed in and the page is ready (source format 12): a page without it is not complete yet." },
+        "accountOpen": {
+          "anyOf": [
+            { "$ref": "#/$defs/clickPath" },
+            { "type": "array", "minItems": 1, "maxItems": 3, "items": { "$ref": "#/$defs/clickPath" } }
+          ],
+          "description": "For a site that shows its account's name on no page of its own (source format 12): the elements clicked in turn when a sign-in ends and account shows no name, or (source format 18) up to three such paths tried in turn. Needs signedIn and account: later pages are checked with signedIn and signedOut, not the name."
+        },
+        "accountResponse": { "type": "array", "minItems": 1, "maxItems": 3, "items": { "$ref": "#/$defs/accountResponse" }, "description": "Responses the sign-in check's page receives anyway that name the signed-in account (source format 18)." },
+        "accountStatus": { "$ref": "#/$defs/accountStatus" },
+        "sockets": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/socket" }, "description": "The WebSockets the site's pages need to show anything (source format 12): each open during the source's reads and actions, exactly that address." },
+        "settings": {
+          "description": "A JSON Schema 2020-12 of what a person fills in per account.",
+          "allOf": [
+            { "$ref": "https://json-schema.org/draft/2020-12/schema" },
+            { "type": "object", "required": ["type"], "properties": { "type": { "const": "object" } } }
+          ]
+        },
+        "requests": { "type": "array", "items": { "$ref": "#/$defs/request" }, "description": "The request list." },
+        "pacing": { "$ref": "#/$defs/pacing" },
+        "category": { "$ref": "#/$defs/category" },
+        "countries": { "$ref": "#/$defs/countries" },
+        "site": { "$ref": "#/$defs/site" },
+        "about": { "$ref": "#/$defs/about" },
+        "via": { "$ref": "#/$defs/via" },
+        "contact": { "$ref": "#/$defs/openSource/properties/contact", "description": "For its reads without an account: the contact the site asks for, added to the fetcher's User-Agent." },
+        "credit": { "$ref": "#/$defs/credit" },
+        "pictureOrigins": { "$ref": "#/$defs/openSource/properties/pictureOrigins", "description": "For its reads without an account: where their pictures may also come from." },
+        "signIn": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,29}$", "description": "The sign-in it shares with the other sources that name the same one, such as google: one profile and one session per account." },
+        "versions": { "$ref": "#/$defs/versions" },
+        "implements": { "$ref": "#/$defs/implements" }
+      },
+      "required": ["id", "name", "category", "origins", "operationOrigins", "login", "signedOut"],
+      "additionalProperties": false
+    },
+    "login": {
+      "description": "Where a sign-in starts.",
+      "type": "object",
+      "properties": { "url": { "$ref": "#/$defs/template", "description": "The address a sign-in starts at." } },
+      "required": ["url"],
+      "additionalProperties": false
+    },
+    "pacing": {
+      "description": "How often the engine may run on one account.",
+      "type": "object",
+      "properties": {
+        "minIntervalMs": { "type": "integer", "minimum": 0, "description": "Shortest time between the starts of two runs on one account, in milliseconds." },
+        "actionsPerDay": { "type": "integer", "minimum": 1, "maximum": 100, "description": "At most this many actions on one account in any 24 hours." },
+        "minActionIntervalMs": { "type": "integer", "minimum": 0, "maximum": 3600000, "description": "Shortest time from one action's acting click on an account to the next one's, in milliseconds." },
+        "minRefetchMs": { "$ref": "#/$defs/openPacing/properties/minRefetchMs", "description": "For its reads without an account, as an open source's." }
+      },
+      "additionalProperties": false
+    },
+    "clickPath": { "type": "array", "minItems": 1, "maxItems": 3, "items": { "$ref": "#/$defs/selector" }, "description": "Elements clicked in turn; a step not there within 3 seconds ends the path." },
+    "accountField": {
+      "anyOf": [{ "$ref": "#/$defs/field" }, { "$ref": "#/$defs/storageField" }],
+      "description": "A field of the page, or a value of its localStorage."
+    },
+    "storageField": {
+      "description": "A value in the page's localStorage (source format 18), only in source.account.",
+      "type": "object",
+      "properties": {
+        "storage": { "type": "string", "minLength": 1, "maxLength": 100, "description": "The key." },
+        "after": { "type": "string", "minLength": 1, "description": "Only what follows the first occurrence of this." },
+        "before": { "type": "string", "minLength": 1, "description": "Only what comes before the first occurrence of this." }
+      },
+      "required": ["storage"],
+      "additionalProperties": false
+    },
+    "jsonName": {
+      "anyOf": [
+        { "$ref": "#/$defs/jsonNameAt" },
+        { "type": "array", "minItems": 1, "maxItems": 5, "items": { "$ref": "#/$defs/jsonNameAt" } }
+      ]
+    },
+    "jsonNameAt": {
+      "description": "Where a JSON body holds the account's name: a non-empty text or a number.",
+      "type": "object",
+      "properties": { "path": { "$ref": "#/$defs/openField/properties/path" } },
+      "required": ["path"],
+      "additionalProperties": false
+    },
+    "requestJson": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 10,
+      "propertyNames": { "minLength": 1, "maxLength": 100 },
+      "additionalProperties": { "type": "string", "maxLength": 200 },
+      "description": "Top-level string fields of a JSON object body that must equal these values (source format 23); arrays, batches, non-JSON and missing bodies never match."
+    },
+    "accountResponse": {
+      "description": "A response the sign-in check's page receives anyway (source format 18): a 2xx answer that matches, with a name at name, means signed in.",
+      "type": "object",
+      "properties": {
+        "method": { "type": "string", "pattern": "^[A-Z]+$", "description": "The method, in capitals; GET when not given." },
+        "origin": { "$ref": "#/$defs/origin", "description": "The exact origin, on origins." },
+        "path": { "type": "string", "pattern": "^/", "description": "The path; * stands for exactly one segment." },
+        "query": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Query keys that must have exactly these values; other keys are free." },
+        "json": { "$ref": "#/$defs/requestJson" },
+        "name": { "$ref": "#/$defs/jsonName" }
+      },
+      "required": ["origin", "path", "name"],
+      "additionalProperties": false
+    },
+    "accountStatus": {
+      "description": "One address on origins the sign-in check asks for with GET (source format 18): its first answer says signed in (2xx, with a name if name is given) or out (401, 403, or a redirect to the sign-in).",
+      "type": "object",
+      "properties": {
+        "url": { "$ref": "#/$defs/template", "description": "The address." },
+        "name": { "$ref": "#/$defs/jsonName" },
+        "signedOut": { "type": "string", "pattern": "^/", "description": "A path prefix on url's origin: a redirect there means signed out." }
+      },
+      "required": ["url"],
+      "additionalProperties": false
+    },
+    "socket": {
+      "description": "One WebSocket the pages may open: its exact origin and path.",
+      "type": "object",
+      "properties": {
+        "origin": { "type": "string", "pattern": "^wss?://[a-z0-9-]+(\\.[a-z0-9-]+)+(:[0-9]{1,5})?$", "description": "The exact origin: wss, or ws for a site on a home network as an http origin is; its host and port." },
+        "path": { "type": "string", "pattern": "^/[^?#*\\s]*$", "description": "The exact path, without a query." }
+      },
+      "required": ["origin", "path"],
+      "additionalProperties": false
+    },
+    "request": {
+      "description": "One request other than GET, HEAD and OPTIONS that counts as reading.",
+      "type": "object",
+      "properties": {
+        "method": { "type": "string", "pattern": "^[A-Z]+$", "not": { "enum": ["GET", "HEAD", "OPTIONS"] }, "description": "The method, in capitals." },
+        "origin": { "$ref": "#/$defs/origin", "description": "The exact origin the request goes to." },
+        "path": { "type": "string", "pattern": "^/", "description": "The path; * stands for exactly one segment." },
+        "query": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "Query keys that must have exactly these values; other keys are free."
+        },
+        "json": { "$ref": "#/$defs/requestJson" }
+      },
+      "required": ["method", "origin", "path"],
+      "additionalProperties": false
+    },
+    "operation": {
+      "description": "operations/<id>.json: one typed read or action.",
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/id", "description": "The operation's id; the file is named after it." },
+        "title": { "$ref": "#/$defs/personTitle", "description": "A short title, for the person." },
+        "description": { "type": "string", "minLength": 1, "description": "What it does, in plain words, for the person." },
+        "effect": { "enum": ["read", "action"], "description": "A read, or an action that waits for the person's approval." },
+        "input": { "$ref": "https://json-schema.org/draft/2020-12/schema", "description": "JSON Schema 2020-12 of the input." },
+        "output": { "$ref": "https://json-schema.org/draft/2020-12/schema", "description": "JSON Schema 2020-12 of the output." },
+        "steps": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/step" }, "description": "What the engine does, in order." },
+        "returns": { "$ref": "#/$defs/as", "description": "The name (as) of the extract whose result is the output." },
+        "limit": { "$ref": "#/$defs/limit" },
+        "more": { "$ref": "#/$defs/more" },
+        "empty": { "$ref": "#/$defs/empty" },
+        "readBack": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/readBack" }, "description": "What the page shows and will send, read just before the acting click." },
+        "confirm": { "$ref": "#/$defs/confirm" },
+        "sendsOut": { "const": true, "description": "An action that sends something to someone else (a mail, a reply, a post): the person sees a warning before they let it run without asking (source format 10)." },
+        "test": { "$ref": "#/$defs/test" },
+        "mcp": { "$ref": "#/$defs/mcpCall" }
+      },
+      "required": ["id", "title", "description", "effect", "input", "output"],
+      "anyOf": [
+        { "required": ["steps", "returns"] },
+        { "required": ["mcp"] }
+      ],
+      "additionalProperties": false,
+      "dependentRequired": {
+        "more": ["limit", "steps"],
+        "steps": ["returns"],
+        "returns": ["steps"],
+        "empty": ["steps"],
+        "readBack": ["steps"],
+        "confirm": ["steps"]
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "effect": { "const": "read" } } },
+          "then": { "properties": { "readBack": false, "confirm": false, "sendsOut": false } }
+        },
+        {
+          "if": { "properties": { "effect": { "const": "action" } } },
+          "then": { "properties": { "limit": false, "more": false, "empty": false } }
+        },
+        {
+          "if": { "properties": { "effect": { "const": "action" } }, "required": ["steps"] },
+          "then": { "required": ["readBack"] }
+        }
+      ]
+    },
+    "limit": {
+      "description": "A list: at most this many rows, a number or one input placeholder (without a value, the default of the input field it names, source format 9; else the ceiling).",
+      "oneOf": [
+        { "type": "integer", "minimum": 1, "maximum": 500 },
+        { "type": "string", "pattern": "^\\{input\\.[A-Za-z_][A-Za-z0-9_]*\\}$" }
+      ]
+    },
+    "more": {
+      "description": "A list: how the engine gets more rows inside one call.",
+      "type": "object",
+      "properties": {
+        "scroll": { "$ref": "#/$defs/selector", "description": "The element that scrolls." },
+        "next": { "$ref": "#/$defs/selector", "description": "The link or button to the next page." },
+        "key": { "$ref": "#/$defs/name", "description": "The field of the row that tells rows apart." }
+      },
+      "required": ["key"],
+      "oneOf": [{ "required": ["scroll"] }, { "required": ["next"] }],
+      "additionalProperties": false
+    },
+    "empty": {
+      "description": "A list: what shows that it is empty.",
+      "type": "object",
+      "properties": {
+        "selector": { "$ref": "#/$defs/selector", "description": "An element present only when the list is empty." },
+        "text": { "type": "string", "minLength": 1, "description": "A text the page shows when the list is empty." }
+      },
+      "minProperties": 1,
+      "additionalProperties": false
+    },
+    "readBack": {
+      "description": "An action: one element of the page and the input field it must equal.",
+      "type": "object",
+      "properties": {
+        "selector": { "$ref": "#/$defs/selector", "description": "Exactly one element: a form field (its value), or any other element (its text), such as a contenteditable box or the subject of the mail acted on. With entries: the element that holds them." },
+        "input": { "$ref": "#/$defs/name", "description": "The input field it must equal; left out of the input, the element must be empty." },
+        "entries": { "$ref": "#/$defs/selector", "description": "The entries inside selector, such as a recipient's chips: their texts, in order, must equal the input split at its commas." },
+        "get": { "type": "string", "pattern": "^@[A-Za-z_][A-Za-z0-9_.:-]*$", "description": "An attribute read instead of the text: of the element, or with entries of each entry, such as a chip's address in @data-hovercard-id. Compared exactly." },
+        "without": { "$ref": "#/$defs/selector", "description": "The elements inside selector left out of its text, such as a signature or a quoted mail below what the action typed. Not with entries or get." }
+      },
+      "if": { "required": ["without"] },
+      "then": { "not": { "anyOf": [{ "required": ["entries"] }, { "required": ["get"] }] } },
+      "required": ["selector", "input"],
+      "additionalProperties": false
+    },
+    "confirm": {
+      "description": "An action: the list read that confirms the receipt.",
+      "type": "object",
+      "properties": {
+        "operation": { "$ref": "#/$defs/id", "description": "A list read of the same source." },
+        "input": { "type": "object", "description": "Its input; text values may hold templates." },
+        "pairs": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/pair" }, "description": "The fields that must be equal." },
+        "absent": { "enum": ["first", "last"], "description": "Source format 27: the action removes the row, so it is confirmed when no row matches; the end of the list the read always shows. The read runs before the steps too, and only a row it showed then counts." }
+      },
+      "required": ["operation", "pairs"],
+      "additionalProperties": false
+    },
+    "test": {
+      "description": "A read: the input Test all runs it with. Never written by a builder.",
+      "type": "object",
+      "properties": {
+        "input": {
+          "type": "object",
+          "description": "Per input field: a value as it is, or a value another read of this source gives ({ \"$from\", \"path\" }).",
+          "additionalProperties": {
+            "if": { "type": "object", "required": ["$from"] },
+            "then": { "$ref": "#/$defs/testFrom" }
+          }
+        }
+      },
+      "required": ["input"],
+      "additionalProperties": false
+    },
+    "testFrom": {
+      "description": "A value another read of this source gives, at a dotted path of its output.",
+      "type": "object",
+      "properties": {
+        "$from": { "$ref": "#/$defs/id", "description": "The read whose output holds the value." },
+        "path": {
+          "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[^.\\s\\[\\]]+(\\.[^.\\s\\[\\]]+)*$",
+          "description": "Where the value is in that read's output: names and list positions between dots, such as items.0.id."
+        }
+      },
+      "required": ["$from", "path"],
+      "additionalProperties": false
+    },
+    "pair": {
+      "description": "A field of the list's row and the receipt's field, or the input's (source format 12), that must be equal.",
+      "type": "object",
+      "properties": {
+        "row": { "$ref": "#/$defs/name", "description": "A field of a row of the confirm read's list." },
+        "receipt": { "$ref": "#/$defs/name", "description": "A field of the receipt (the action's returned extract)." },
+        "input": { "$ref": "#/$defs/name", "description": "A field of the action's input, such as the text a message sends (source format 12)." }
+      },
+      "required": ["row"],
+      "oneOf": [{ "required": ["receipt"] }, { "required": ["input"] }],
+      "additionalProperties": false
+    },
+    "step": {
+      "description": "One step: exactly one of goto, wait, fill, click, reveal and extract, with that kind's other keys.",
+      "type": "object",
+      "oneOf": [
+        { "required": ["goto"] },
+        { "required": ["wait"] },
+        { "required": ["fill"] },
+        { "required": ["click"] },
+        { "required": ["reveal"] },
+        { "required": ["extract"] }
+      ],
+      "allOf": [
+        { "if": { "required": ["goto"] }, "then": { "$ref": "#/$defs/goto" } },
+        { "if": { "required": ["wait"] }, "then": { "$ref": "#/$defs/wait" } },
+        { "if": { "required": ["fill"] }, "then": { "$ref": "#/$defs/fill" } },
+        { "if": { "required": ["click"] }, "then": { "$ref": "#/$defs/click" } },
+        { "if": { "required": ["reveal"] }, "then": { "$ref": "#/$defs/reveal" } },
+        { "if": { "required": ["extract"] }, "then": { "$ref": "#/$defs/extract" } }
+      ]
+    },
+    "goto": {
+      "description": "Go to an address.",
+      "type": "object",
+      "properties": {
+        "goto": {
+          "description": "An address template, or a list: the first whose placeholders all have a value.",
+          "if": { "type": "array" },
+          "then": { "minItems": 1, "items": { "$ref": "#/$defs/address" } },
+          "else": { "$ref": "#/$defs/address" }
+        },
+        "query": {
+          "type": "object",
+          "additionalProperties": { "oneOf": [{ "$ref": "#/$defs/template" }, { "$ref": "#/$defs/when" }] },
+          "description": "Query parameters to add: a template, or a fixed value added when a placeholder path is true."
+        }
+      },
+      "required": ["goto"],
+      "additionalProperties": false
+    },
+    "when": {
+      "description": "A query value added only when a placeholder path is true.",
+      "type": "object",
+      "properties": {
+        "when": { "$ref": "#/$defs/path", "description": "The placeholder path, such as input.unreadOnly." },
+        "value": { "type": "string", "minLength": 1, "description": "The value added." }
+      },
+      "required": ["when", "value"],
+      "additionalProperties": false
+    },
+    "wait": {
+      "description": "Wait until an element is there.",
+      "type": "object",
+      "properties": { "wait": { "$ref": "#/$defs/selector", "description": "The element waited for." } },
+      "required": ["wait"],
+      "additionalProperties": false
+    },
+    "fill": {
+      "description": "Type a value into a field: in an action before its acting click, or in a read into a one-line text or search box (source format 12).",
+      "type": "object",
+      "properties": {
+        "fill": { "$ref": "#/$defs/selector", "description": "The field: a form field or a contenteditable element; in a read, an input of type text or search." },
+        "value": { "$ref": "#/$defs/template", "description": "What is typed." },
+        "press": { "enum": ["Enter", "Tab", "Mod+Enter"], "description": "A key pressed in the field after the value, as a person would (a site that makes a recipient a chip on Enter); not when nothing was typed. Mod+Enter only on an acting press." },
+        "entries": { "const": true, "description": "The value is a list split at its commas: each entry is typed in turn, each followed by press (a site that makes one chip per Enter). Needs press." },
+        "acts": { "const": true, "description": "Marks the press as the action's one acting step (source format 23): Enter or Mod+Enter, for a site that sends on a key and has no button." }
+      },
+      "required": ["fill", "value"],
+      "dependentRequired": { "entries": ["press"], "acts": ["press"] },
+      "allOf": [
+        { "if": { "required": ["acts"] }, "then": { "properties": { "press": { "enum": ["Enter", "Mod+Enter"] } }, "not": { "required": ["entries"] } } },
+        { "if": { "required": ["press"], "properties": { "press": { "const": "Mod+Enter" } } }, "then": { "required": ["acts"] } }
+      ],
+      "additionalProperties": false
+    },
+    "click": {
+      "description": "Click an element.",
+      "type": "object",
+      "properties": {
+        "click": { "$ref": "#/$defs/selector", "description": "The element clicked." },
+        "acts": { "const": true, "description": "Marks the action's one acting click." }
+      },
+      "required": ["click"],
+      "additionalProperties": false
+    },
+    "reveal": {
+      "description": "Hover an element, or right-click it to open its context menu, so the controls it hides show (source format 25). A preparing step: it never acts.",
+      "type": "object",
+      "properties": {
+        "reveal": { "$ref": "#/$defs/selector", "description": "The element hovered or right-clicked." },
+        "by": { "enum": ["hover", "right-click"], "description": "hover: the pointer rests on the element; right-click: the element's context menu opens." }
+      },
+      "required": ["reveal", "by"],
+      "additionalProperties": false
+    },
+    "extract": {
+      "description": "Read the page by a description.",
+      "type": "object",
+      "properties": {
+        "extract": { "$ref": "#/$defs/fields", "description": "Each result name with its field." },
+        "as": { "$ref": "#/$defs/as", "description": "The name of the result." }
+      },
+      "required": ["extract", "as"],
+      "additionalProperties": false
+    },
+    "fields": {
+      "description": "Each result name with its field, or a list of fields tried in order.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": {
+        "if": { "type": "array" },
+        "then": { "minItems": 1, "items": { "$ref": "#/$defs/field" } },
+        "else": { "$ref": "#/$defs/field" }
+      }
+    },
+    "field": {
+      "description": "One field: where to look, then a list (each) or a value.",
+      "type": "object",
+      "properties": {
+        "css": { "$ref": "#/$defs/selector", "description": "Elements inside the row (after up: inside that ancestor)." },
+        "up": { "$ref": "#/$defs/selector", "description": "The row's ancestors that match, nearest first." },
+        "page": { "$ref": "#/$defs/selector", "description": "Elements anywhere on the page." },
+        "self": { "$ref": "#/$defs/selector", "description": "The row itself, when it matches." },
+        "each": { "$ref": "#/$defs/fields", "description": "A list: one row per element found." },
+        "skip": { "$ref": "#/$defs/rowMatch", "description": "A list: rows that match are left out." },
+        "only": { "$ref": "#/$defs/rowMatch", "description": "A list: only rows that match are kept." },
+        "get": {
+          "description": "A value: text (default), an attribute, count or exists.",
+          "anyOf": [{ "enum": ["text", "count", "exists"] }, { "type": "string", "pattern": "^@[^\\s\"'<>/=]+$" }]
+        },
+        "without": { "$ref": "#/$defs/selector", "description": "A text value: the text without the child elements that match." },
+        "after": { "type": "string", "minLength": 1, "description": "A text value: only what follows the first occurrence of this." },
+        "before": { "type": "string", "minLength": 1, "description": "A text value: only what comes before the first occurrence of this." },
+        "type": { "enum": ["text", "number", "date", "url", "picture", "markup", "host"], "description": "A value: what it is read as." },
+        "default": { "type": ["string", "number", "boolean", "null"], "description": "A value: given when nothing is found." }
+      },
+      "additionalProperties": false,
+      "not": {
+        "anyOf": [
+          { "required": ["css", "page"] },
+          { "required": ["css", "self"] },
+          { "required": ["up", "page"] },
+          { "required": ["up", "self"] },
+          { "required": ["page", "self"] }
+        ]
+      },
+      "allOf": [
+        {
+          "if": { "required": ["each"] },
+          "then": { "not": { "anyOf": [{ "required": ["get"] }, { "required": ["without"] }, { "required": ["after"] }, { "required": ["before"] }, { "required": ["type"] }, { "required": ["default"] }] } },
+          "else": { "not": { "anyOf": [{ "required": ["skip"] }, { "required": ["only"] }] } }
+        },
+        {
+          "if": { "required": ["get"], "properties": { "get": { "enum": ["count", "exists"] } } },
+          "then": { "not": { "anyOf": [{ "required": ["without"] }, { "required": ["after"] }, { "required": ["before"] }, { "required": ["type"] }, { "required": ["default"] }] } }
+        },
+        {
+          "if": { "required": ["get"], "properties": { "get": { "pattern": "^@" } } },
+          "then": { "not": { "required": ["without"] } }
+        }
+      ]
+    },
+    "rowMatch": {
+      "description": "A row matches a selector, or holds a text (in itself, or in the element css finds in it).",
+      "oneOf": [
+        { "$ref": "#/$defs/selector" },
+        {
+          "type": "object",
+          "properties": {
+            "text": { "type": "string", "minLength": 1, "description": "The text the row holds." },
+            "css": { "$ref": "#/$defs/selector", "description": "The element inside the row whose text is looked at." }
+          },
+          "required": ["text"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "openSource": {
+      "description": "source.json of an open source: read without an account, without a sign-in and without a browser.",
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/id", "description": "The source's id, unique in the engine." },
+        "name": { "$ref": "#/$defs/personName", "description": "The service's name, for the person." },
+        "kind": { "const": "open", "description": "An open source." },
+        "operationOrigins": { "$ref": "#/$defs/openOrigins", "description": "The exact https origins the fetcher may ask, no subdomains." },
+        "settings": { "$ref": "#/$defs/source/properties/settings" },
+        "contact": {
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^(https://[a-z0-9.-]+(/[A-Za-z0-9._~/-]*)?|[A-Za-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]+)$",
+          "description": "The contact the service asks for, added to the fetcher's User-Agent."
+        },
+        "credit": { "$ref": "#/$defs/credit" },
+        "pacing": { "$ref": "#/$defs/openPacing" },
+        "category": { "$ref": "#/$defs/category" },
+        "countries": { "$ref": "#/$defs/countries" },
+        "site": { "$ref": "#/$defs/site" },
+        "about": { "$ref": "#/$defs/about" },
+        "via": { "$ref": "#/$defs/via" },
+        "pictureOrigins": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^https://[a-z0-9-]+(\\.[a-z0-9-]+)*(:[0-9]{1,5})?$" },
+          "description": "Where its pictures may also come from, besides operationOrigins: exact https origins, no subdomains."
+        },
+        "implements": { "$ref": "#/$defs/implements" }
+      },
+      "required": ["id", "name", "kind", "category", "operationOrigins"],
+      "additionalProperties": false
+    },
+    "mcpSource": {
+      "description": "source.json of an MCP server: a service's own server for assistants, which a person adds as one of their MCP servers. Its folder holds source.json, its words, its LICENSE and, from source format 16, operations/<id>.json: typed reads and actions on its tools.",
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/id", "description": "The entry's id, unique in the gallery." },
+        "name": { "$ref": "#/$defs/personName", "description": "The service's name, for the person." },
+        "kind": { "const": "mcp", "description": "An MCP server." },
+        "category": { "$ref": "#/$defs/category" },
+        "site": { "$ref": "#/$defs/site" },
+        "about": { "$ref": "#/$defs/personText", "description": "One line on its card: what it connects." },
+        "costs": { "$ref": "#/$defs/personText", "description": "One line on what using it costs the person, when it does; no amounts or dates, as they change." },
+        "note": { "$ref": "#/$defs/personText", "description": "One line the Add-a-server screen and the server's own screen show: what to know before using it." },
+        "implements": { "$ref": "#/$defs/implements" },
+        "mcp": {
+          "description": "The server.",
+          "type": "object",
+          "properties": {
+            "url": { "type": "string", "maxLength": 2000, "pattern": "^https://", "description": "The service's own official address of the server: https, on the site's domain, with no user, password, query or fragment." },
+            "tools": {
+              "type": "object", "minProperties": 1, "maxProperties": 200,
+              "propertyNames": { "minLength": 1, "maxLength": 128 },
+              "additionalProperties": { "enum": ["read", "write"] },
+              "description": "Source format 16: each tool the server lists, by its name, as the gallery judged it in review, never the server: read, which only reads and starts Without asking, or write, which can change something and starts Ask first. A tool that dispatches on a field and can write is write."
+            },
+            "context": {
+              "type": "object",
+              "description": "Source format 17: the account every typed call names, for a server whose tools want it in each call (Stripe's stripe_context and livemode). Before a typed call the engine calls tool, a read tool no operation uses, takes the one item of the list at list in its answer, and adds its take fields to the arguments; none or several items fail the call before anything is sent.",
+              "properties": {
+                "tool": { "type": "string", "minLength": 1, "maxLength": 128, "description": "The read tool that lists the sign-in's accounts." },
+                "extract": { "enum": ["text-json", "structured"], "description": "Where the list lies in its answer, as an operation's extract." },
+                "list": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$", "description": "The field of the answer that holds the accounts." },
+                "take": { "type": "array", "minItems": 1, "maxItems": 4, "uniqueItems": true, "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$" }, "description": "The fields of the account added to every typed call's arguments, each a text, number or boolean." }
+              },
+              "required": ["tool", "extract", "list", "take"],
+              "additionalProperties": false
+            },
+            "authorize": { "$ref": "#/$defs/authorize" },
+            "needs": { "$ref": "#/$defs/versions/properties/mcp/properties/needs", "description": "Source format 20: what the person needs for it, which the app words itself: sign-in or own-app." },
+            "help": { "$ref": "#/$defs/versions/properties/mcp/properties/help", "description": "Source format 20: the site's own page on making that app, opened in the person's own browser." },
+            "scopes": { "$ref": "#/$defs/versions/properties/mcp/properties/scopes", "description": "Source format 20: the OAuth scopes the sign-in asks for; without it the server's own list." },
+            "account": { "$ref": "#/$defs/versions/properties/mcp/properties/account", "description": "Source format 20: how the sign-in names or checks the account." }
+          },
+          "required": ["url"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["id", "name", "kind", "category", "site", "about", "mcp"],
+      "additionalProperties": false
+    },
+    "mcpWords": {
+      "description": "words.<tag>.json of an MCP server: its texts for a person in one language, under the keys of source.json. Outside every digest.",
+      "type": "object",
+      "properties": {
+        "name": { "$ref": "#/$defs/personName", "description": "Left out for a brand, which stays as it is." },
+        "about": { "$ref": "#/$defs/personText" },
+        "costs": { "$ref": "#/$defs/personText" },
+        "note": { "$ref": "#/$defs/personText" },
+        "operations": { "type": "object", "additionalProperties": { "$ref": "#/$defs/wordsOperation" }, "description": "Per typed operation, by its id: its title." }
+      },
+      "additionalProperties": false
+    },
+    "mcpOperation": {
+      "description": "operations/<id>.json of an MCP server (source format 16): one typed read or action, pinned to one tool of the server and, for a tool that dispatches on a field, one value of it. The engine calls the tool with the input and then call, takes the output from the answer as extract says, and checks it against output.",
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/id", "description": "The operation's id; the file is named after it." },
+        "title": { "$ref": "#/$defs/personTitle", "description": "A short title, for the person." },
+        "description": { "type": "string", "minLength": 1, "description": "What it does, in plain words, for the person and the assistant." },
+        "effect": { "enum": ["read", "action"], "description": "A read the gallery vouches for, which runs while its tool is on; or an action, which waits for the person's approval." },
+        "tool": { "type": "string", "minLength": 1, "maxLength": 128, "description": "The tool's name, as the server lists it." },
+        "call": {
+          "type": "object", "minProperties": 1, "maxProperties": 4, "additionalProperties": { "type": ["string", "number", "boolean", "object"] },
+          "description": "Fixed fields sent with every call, such as {\"action\": \"get\"}: merged after the input, and never a field of it. Under inputAt (source format 17) an object of fixed fields merged after the input's own."
+        },
+        "inputAt": {
+          "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+          "description": "Source format 17: the argument the input goes in as an object, for a tool that takes its values under one field (Stripe's parameters). The input stays flat, so a widget's $item and an approval show its fields."
+        },
+        "args": { "$ref": "#/$defs/argsTemplate", "description": "Source format 20: a read's arguments as an argsTemplate (may name {days.<n>.<form>}); not with call or inputAt. Source format 26: an action's too, naming only its input." },
+        "before": {
+          "description": "Source format 26: lookups first, one call of a read tool or up to three in turn, whose maps find values: what an action's readBack checks, or a read's args use as {before.<field>}. Nothing found fails the run, with nothing sent.",
+          "anyOf": [{ "$ref": "#/$defs/lookupCall" }, { "type": "array", "minItems": 1, "maxItems": 3, "items": { "$ref": "#/$defs/lookupCall" } }]
+        },
+        "readBack": {
+          "type": "array", "minItems": 1, "maxItems": 8,
+          "description": "Source format 26: an action's checks just before its call: each value a lookup found must equal the approved input's, else the action fails with nothing sent (read-back).",
+          "items": {
+            "type": "object",
+            "properties": {
+              "before": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$", "description": "A field a lookup's map finds." },
+              "input": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$", "description": "The required input field it must equal." }
+            },
+            "required": ["before", "input"],
+            "additionalProperties": false
+          }
+        },
+        "input": { "$ref": "https://json-schema.org/draft/2020-12/schema", "description": "JSON Schema 2020-12 of the input: an object with additionalProperties false." },
+        "output": { "$ref": "https://json-schema.org/draft/2020-12/schema", "description": "JSON Schema 2020-12 of the output, in the server's own field names." },
+        "extract": { "enum": ["text-json", "structured", "answer"], "description": "Where the output lies in the tool's answer: the JSON in its first text block, its structuredContent, or (source format 19, with map only) the whole answer as one object." },
+        "map": { "$ref": "#/$defs/openFields", "description": "Source format 19: the output read from the answer, as an operation Via MCP's map." },
+        "more": { "$ref": "#/$defs/morePages" },
+        "partial": { "$ref": "#/$defs/path", "description": "Source format 19: where the answer says it left something out." },
+        "sendsOut": { "const": true, "description": "An action whose result others see or are told of: the person sees a warning before they let it run without asking." }
+      },
+      "required": ["id", "title", "description", "effect", "tool", "input", "output", "extract"],
+      "additionalProperties": false,
+      "allOf": [
+        { "if": { "properties": { "effect": { "const": "read" } } }, "then": { "properties": { "sendsOut": false } } },
+        { "if": { "required": ["args"] }, "then": { "properties": { "call": false, "inputAt": false } } }
+      ]
+    },
+    "openPacing": {
+      "description": "How often the engine may ask a service, per connection or account, and per address.",
+      "type": "object",
+      "properties": {
+        "minIntervalMs": { "$ref": "#/$defs/pacing/properties/minIntervalMs" },
+        "minRefetchMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The least time before one address is asked again when its answer says nothing about how long it is fresh, in milliseconds; 900000 (15 minutes) unless given."
+        }
+      },
+      "additionalProperties": false
+    },
+    "credit": {
+      "description": "The credit line the service asks for and its licence, for where the person sees where the data comes from.",
+      "type": "object",
+      "properties": {
+        "text": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The credit line." },
+        "licence": { "type": "string", "pattern": "^https://\\S+$", "description": "The licence's address." }
+      },
+      "required": ["text", "licence"],
+      "additionalProperties": false
+    },
+    "openOperation": {
+      "description": "operations/<id>.json of an open source: one read that fetches one address and reads values from it.",
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/id", "description": "The operation's id; the file is named after it." },
+        "title": { "$ref": "#/$defs/personTitle", "description": "A short title, for the person." },
+        "description": { "type": "string", "minLength": 1, "description": "What it does, in plain words, for the person." },
+        "effect": { "const": "read", "description": "An open source only reads." },
+        "sends": { "$ref": "#/$defs/personText", "description": "Which input goes to which service, in plain words, for the person." },
+        "input": { "$ref": "https://json-schema.org/draft/2020-12/schema", "description": "JSON Schema 2020-12 of the input." },
+        "output": { "$ref": "https://json-schema.org/draft/2020-12/schema", "description": "JSON Schema 2020-12 of the output." },
+        "steps": {
+          "type": "array",
+          "minItems": 2,
+          "prefixItems": [{ "$ref": "#/$defs/fetch" }, { "$ref": "#/$defs/openExtract" }],
+          "items": false,
+          "description": "A fetch, then an extract."
+        },
+        "returns": { "$ref": "#/$defs/as", "description": "The name (as) of the extract whose result is the output." },
+        "limit": { "$ref": "#/$defs/limit" },
+        "test": { "$ref": "#/$defs/test" }
+      },
+      "required": ["id", "title", "description", "effect", "sends", "input", "output", "steps", "returns"],
+      "additionalProperties": false
+    },
+    "fetch": {
+      "description": "Fetch one address and read its body as JSON or as a feed.",
+      "type": "object",
+      "properties": {
+        "fetch": { "$ref": "#/$defs/address", "description": "The address template." },
+        "query": {
+          "type": "object",
+          "additionalProperties": { "oneOf": [{ "$ref": "#/$defs/template" }, { "$ref": "#/$defs/when" }, { "$ref": "#/$defs/decimals" }] },
+          "description": "Query parameters to add: a template, a fixed value added when a placeholder path is true, or a number cut to a number of decimals."
+        },
+        "body": { "enum": ["json", "feed", "page", "ics"], "description": "What the body is read as: JSON, a feed, a web page that names its feed (source format 7), or a calendar in iCalendar (source format 11)." },
+        "timeZone": { "type": "string", "minLength": 1, "maxLength": 64, "description": "The IANA time zone whose days a day in the address names, such as the service's own (source format 10); without it the engine's." }
+      },
+      "required": ["fetch", "body"],
+      "additionalProperties": false
+    },
+    "decimals": {
+      "description": "A query value: a number of the input, cut (not rounded) to at most this many decimals.",
+      "type": "object",
+      "properties": {
+        "value": { "type": "string", "pattern": "^\\{input\\.[A-Za-z_][A-Za-z0-9_]*\\}$", "description": "One input placeholder, a number." },
+        "decimals": { "type": "integer", "minimum": 0, "maximum": 10, "description": "At most this many decimals." }
+      },
+      "required": ["value", "decimals"],
+      "additionalProperties": false
+    },
+    "openExtract": {
+      "description": "Read values from the fetched body by their paths.",
+      "type": "object",
+      "properties": {
+        "extract": { "$ref": "#/$defs/openFields", "description": "Each result name with its field." },
+        "as": { "$ref": "#/$defs/as", "description": "The name of the result." }
+      },
+      "required": ["extract", "as"],
+      "additionalProperties": false
+    },
+    "openFields": {
+      "description": "Each result name with its field, or a list of fields tried in order.",
+      "type": "object",
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/name" },
+      "additionalProperties": {
+        "if": { "type": "array" },
+        "then": { "minItems": 1, "items": { "$ref": "#/$defs/openField" } },
+        "else": { "$ref": "#/$defs/openField" }
+      }
+    },
+    "versions": {
+      "description": "Source format 19: the two versions of the source a person chooses between per account, Via browser (the operations' steps) and Via MCP (the site's own MCP server, the operations' mcp). The key order is the order shown.",
+      "type": "object",
+      "properties": {
+        "browser": { "$ref": "#/$defs/version", "unevaluatedProperties": false },
+        "mcp": {
+          "allOf": [{ "$ref": "#/$defs/version" }],
+          "type": "object",
+          "properties": {
+            "about": true, "limits": true,
+            "needs": { "enum": ["sign-in", "own-app"], "description": "What the person needs for it, which the app words itself: sign-in (signing in is enough) or own-app (an OAuth app of their own at the site, with its client id and secret)." },
+            "help": { "type": "string", "maxLength": 2000, "pattern": "^https://", "description": "The site's own page on making that app, opened in the person's own browser." },
+            "url": { "type": "string", "maxLength": 2000, "pattern": "^https://", "description": "The site's own official address of its MCP server: https, on the site's registrable domain or one the protocol lists for it, with no user, password, query or fragment." },
+            "tools": { "$ref": "#/$defs/mcpSource/properties/mcp/properties/tools", "description": "Each tool an operation calls, by its name, as the gallery judged it: read or write." },
+            "scopes": {
+              "type": "array", "minItems": 1, "maxItems": 20, "uniqueItems": true,
+              "items": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^\\S+$" },
+              "description": "The OAuth scopes the sign-in asks for, all the tools need; without it the server's own list."
+            },
+            "authorize": { "$ref": "#/$defs/authorize" },
+            "account": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": { "claim": { "const": "email", "description": "The sign-in's verified email names the account (OpenID Connect)." } },
+                  "required": ["claim"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "tool": { "type": "string", "minLength": 1, "maxLength": 128, "description": "A read tool whose answer names the signed-in account." },
+                    "args": { "$ref": "#/$defs/argsTemplate" },
+                    "extract": { "enum": ["structured", "text-json", "answer"] },
+                    "path": { "$ref": "#/$defs/path", "description": "Where the name is in the answer." }
+                  },
+                  "required": ["tool", "extract", "path"],
+                  "additionalProperties": false
+                }
+              ],
+              "description": "How the sign-in names the account."
+            }
+          },
+          "required": ["about", "needs", "url", "tools", "account"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["browser", "mcp"],
+      "additionalProperties": false
+    },
+    "version": {
+      "description": "One version, for the person.",
+      "type": "object",
+      "properties": {
+        "about": { "type": "string", "minLength": 1, "maxLength": 120, "description": "What using it is like." },
+        "limits": { "type": "string", "minLength": 1, "maxLength": 120, "description": "Its limits, when it has any worth saying." }
+      },
+      "required": ["about"]
+    },
+    "toolName": { "type": "string", "minLength": 1, "maxLength": 128, "description": "A tool's name, as the server lists it." },
+    "lookupCall": {
+      "type": "object",
+      "description": "One lookup: a read tool's call whose map finds values.",
+      "properties": {
+        "tool": { "$ref": "#/$defs/toolName" },
+        "args": { "$ref": "#/$defs/argsTemplate" },
+        "extract": { "$ref": "#/$defs/mcpCall/properties/extract" },
+        "map": { "$ref": "#/$defs/openFields" }
+      },
+      "required": ["tool", "extract", "map"],
+      "additionalProperties": false
+    },
+    "argsTemplate": {
+      "type": "object", "maxProperties": 50,
+      "propertyNames": { "minLength": 1, "maxLength": 64 },
+      "description": "A call's arguments as a JSON template: a text that is exactly {input.<field>}, {before.<field>} or (in a read, source format 20) {days.<n>.<form>} is that value with its type, a text with fields inside is filled as text, {\"$split\": \"<template>\"} is its text split at commas, {\"$if\": \"<template>\", \"then\": …, \"else\": …} the one or the other as the field is true or not; a key or list entry whose field has no value is left out."
+    },
+    "morePages": {
+      "type": "object",
+      "properties": {
+        "from": { "$ref": "#/$defs/path", "description": "Where the answer names the next page." },
+        "arg": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$", "description": "The argument it goes in for the next call." }
+      },
+      "required": ["from", "arg"],
+      "additionalProperties": false,
+      "description": "A read's next pages: the engine calls again with the token until the limit or no next page, and joins the lists."
+    },
+    "authorize": {
+      "type": "object", "maxProperties": 10,
+      "propertyNames": { "pattern": "^[a-z][a-z0-9_]{0,39}$", "not": { "enum": ["response_type", "client_id", "redirect_uri", "state", "scope", "code_challenge", "code_challenge_method", "resource", "nonce"] } },
+      "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 200 },
+      "description": "Extra parameters of the sign-in's authorization request, as the provider documents them (such as one for a refresh token); never one the home sets itself."
+    },
+    "wordsVersion": {
+      "type": "object",
+      "properties": { "about": { "$ref": "#/$defs/version/properties/about" }, "limits": { "$ref": "#/$defs/version/properties/limits" } },
+      "additionalProperties": false
+    },
+    "mcpCall": {
+      "description": "Source format 19: the operation Via MCP, one call of a tool of versions.mcp.",
+      "type": "object",
+      "properties": {
+        "tool": {
+          "description": "The tool called, or one of two by a field of the input: {\"$if\": \"{input.<field>}\", \"then\": <tool>, \"else\": <tool>} (a label added or taken off).",
+          "anyOf": [
+            { "$ref": "#/$defs/toolName" },
+            {
+              "type": "object",
+              "properties": { "$if": { "type": "string", "pattern": "^\\{input\\.[A-Za-z_][A-Za-z0-9_]*\\}$" }, "then": { "$ref": "#/$defs/toolName" }, "else": { "$ref": "#/$defs/toolName" } },
+              "required": ["$if", "then", "else"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "args": { "$ref": "#/$defs/argsTemplate" },
+        "extract": { "enum": ["structured", "text-json", "answer"], "description": "Where the answer lies: structuredContent, the first text block as JSON, or the whole answer as one object (structuredContent, json, text, content, resources)." },
+        "map": { "$ref": "#/$defs/openFields", "description": "The output from the answer, as an open read's extract reads a body, never a picture." },
+        "more": { "$ref": "#/$defs/morePages" },
+        "partial": { "$ref": "#/$defs/path", "description": "Where the answer says it left something out: present and not empty makes the read's result partial." },
+        "before": {
+          "description": "Lookups first, one call of a read tool or up to three in turn, whose maps find values the call's args (and a later lookup's) use as {before.<field>}: the latest message of a thread, a label's id by its name. Nothing found fails the run, with nothing sent.",
+          "anyOf": [{ "$ref": "#/$defs/lookupCall" }, { "type": "array", "minItems": 1, "maxItems": 3, "items": { "$ref": "#/$defs/lookupCall" } }]
+        }
+      },
+      "required": ["tool", "extract", "map"],
+      "additionalProperties": false
+    },
+    "openField": {
+      "description": "One field of a fetched body: where it is, then a list (each) or a value.",
+      "type": "object",
+      "properties": {
+        "path": { "type": "string", "pattern": "^[A-Za-z0-9_:-]+(\\.[A-Za-z0-9_:-]+)*$", "description": "Where it is, from the row: names (which may hold a colon) and list positions, by dots." },
+        "each": { "$ref": "#/$defs/openFields", "description": "A list: one row per entry of the list found." },
+        "type": { "enum": ["text", "number", "date", "month", "url", "picture", "markup", "host"], "description": "A value: what it is read as." },
+        "default": {
+          "anyOf": [{ "type": ["string", "number", "boolean", "null"] }, { "type": "array", "maxItems": 0 }],
+          "description": "A value: given when nothing is found. A list (each) may have [] from source format 19, for an answer that leaves an empty list out."
+        },
+        "decimals": { "type": "integer", "minimum": 0, "maximum": 10, "description": "A number: cut (not rounded) to at most this many decimals." },
+        "divide": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000000, "description": "A number: divided by this before its decimals, such as cents into euros (source format 7)." },
+        "has": { "type": ["string", "number", "boolean"], "description": "Source format 19: true when the list at path holds this value, false when it does not; no value when there is no list there." },
+        "find": {
+          "type": "object", "minProperties": 1, "maxProperties": 1,
+          "propertyNames": { "pattern": "^[A-Za-z0-9_:-]+$" },
+          "additionalProperties": {
+            "anyOf": [
+              { "$ref": "#/$defs/path" },
+              { "type": "string", "pattern": "^\\{input\\.[A-Za-z_][A-Za-z0-9_]*\\}$" },
+              { "type": "object", "properties": { "has": { "type": ["string", "number", "boolean"] } }, "required": ["has"], "additionalProperties": false }
+            ]
+          },
+          "description": "Source format 19: in the list at path, the first entry whose key equals the value at this path from the row, or (in an mcp map) the input's field {input.<field>}, or with {\"has\": <value>} whose key is a list holding that value; get names the entry's field given."
+        },
+        "get": { "$ref": "#/$defs/openField/properties/path", "description": "With find: the field of the entry found, a path in it." }
+      },
+      "additionalProperties": false,
+      "dependentRequired": { "find": ["get"], "get": ["find"] },
+      "allOf": [
+        { "if": { "required": ["each"] }, "then": { "not": { "anyOf": [{ "required": ["type"] }, { "required": ["has"] }, { "required": ["find"] }] } } },
+        { "if": { "required": ["each"] }, "then": { "properties": { "default": { "type": "array" } } }, "else": { "properties": { "default": { "not": { "type": "array" } } } } },
+        { "if": { "required": ["has"] }, "then": { "not": { "anyOf": [{ "required": ["type"] }, { "required": ["find"] }] } } },
+        { "if": { "required": ["decimals"] }, "then": { "properties": { "type": { "const": "number" } }, "required": ["type"] } },
+        { "if": { "required": ["divide"] }, "then": { "properties": { "type": { "const": "number" } }, "required": ["type"] } }
+      ]
+    },
+    "openOrigins": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^(https://[a-z0-9-]+(\\.[a-z0-9-]+)*(:[0-9]{1,5})?|\\{settings\\.[A-Za-z_][A-Za-z0-9_]*\\})$" }
+    },
+    "site": {
+      "description": "The https address of the site whose icon the source shows; the gallery's build takes its favicon from there.",
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^https://[a-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~%/-]*)?$"
+    },
+    "about": {
+      "description": "One sentence for the person on what the source is for (source format 15).",
+      "type": "string", "minLength": 1, "maxLength": 200
+    },
+    "via": {
+      "description": "How the source reads, in a few words a client shows after its own word for via, such as RSS or Atom (source format 15).",
+      "type": "string", "minLength": 1, "maxLength": 60
+    },
+    "category": {
+      "description": "What the source is for, the one group a client lists it under; a client has the group's name in each language.",
+      "enum": ["social", "mail", "news", "weather", "money", "home", "government", "tools", "work", "media", "travel", "shopping", "sport"]
+    },
+    "countries": {
+      "description": "The countries the source is about, as ISO 3166-1 alpha-2 codes; without it, everywhere.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[A-Z]{2}$" }
+    },
+    "words": {
+      "description": "words.<tag>.json: the texts for a person in one language, under the keys of the English files. Outside every digest.",
+      "type": "object",
+      "properties": {
+        "name": { "$ref": "#/$defs/personName", "description": "The source's name; left out for a brand, which stays as it is." },
+        "about": { "$ref": "#/$defs/about" },
+        "via": { "$ref": "#/$defs/via" },
+        "settings": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/wordsSetting" },
+          "description": "Per setting, by its name in settings.properties."
+        },
+        "operations": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/wordsOperation" },
+          "description": "Per operation, by its id."
+        },
+        "versions": {
+          "type": "object",
+          "properties": {
+            "browser": { "$ref": "#/$defs/wordsVersion" },
+            "mcp": { "$ref": "#/$defs/wordsVersion" }
+          },
+          "additionalProperties": false,
+          "description": "Source format 19: per version, its about and limits."
+        }
+      },
+      "additionalProperties": false
+    },
+    "wordsSetting": {
+      "description": "A setting's texts for the person.",
+      "type": "object",
+      "properties": {
+        "title": { "$ref": "#/$defs/personTitle", "description": "The setting's title." },
+        "description": { "$ref": "#/$defs/personText", "description": "The setting's description." }
+      },
+      "minProperties": 1,
+      "additionalProperties": false
+    },
+    "wordsOperation": {
+      "description": "An operation's texts for the person; never its description or its fields' (for the model).",
+      "type": "object",
+      "properties": {
+        "title": { "$ref": "#/$defs/personTitle", "description": "The operation's title." },
+        "sends": { "$ref": "#/$defs/personText", "description": "An open read's sends." }
+      },
+      "minProperties": 1,
+      "additionalProperties": false
+    },
+    "personName": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "personTitle": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "personText": { "type": "string", "minLength": 1, "maxLength": 500 },
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+    "name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$", "not": { "const": "__proto__" } },
+    "as": { "allOf": [{ "$ref": "#/$defs/name" }, { "not": { "enum": ["input", "settings"] } }] },
+    "path": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z0-9_-]+)*$" },
+    "selector": { "type": "string", "minLength": 1 },
+    "template": { "type": "string", "minLength": 1 },
+    "address": { "type": "string", "minLength": 1 },
+    "origin": {
+      "type": "string",
+      "pattern": "^(https?://[a-z0-9-]+(\\.[a-z0-9-]+)*(:[0-9]{1,5})?|\\{settings\\.[A-Za-z_][A-Za-z0-9_]*\\})$"
+    },
+    "origins": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/origin" } },
+    "browserOrigins": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "anyOf": [{ "$ref": "#/$defs/origin" }, { "type": "string", "pattern": "^https://\\*\\.[a-z0-9-]+(\\.[a-z0-9-]+)+$" }] }
+    },
+    "implements": {
+      "description": "Named source interfaces this source satisfies (source format 21), such as mail.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,29}$" }
+    },
+    "mailHost": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 253,
+      "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"
+    },
+    "mailPreset": {
+      "description": "One mail provider preset carried as pure data in an IMAP source (source format 21).",
+      "type": "object",
+      "required": ["id", "name", "domains", "imap", "smtp", "auth"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,39}$" },
+        "name": { "$ref": "#/$defs/personName" },
+        "domains": { "type": "array", "minItems": 1, "maxItems": 20, "uniqueItems": true, "items": { "$ref": "#/$defs/mailHost" } },
+        "imap": {
+          "type": "object",
+          "required": ["host", "port"],
+          "additionalProperties": false,
+          "properties": {
+            "host": { "$ref": "#/$defs/mailHost" },
+            "port": { "const": 993 }
+          }
+        },
+        "smtp": {
+          "type": "object",
+          "required": ["host", "port"],
+          "additionalProperties": false,
+          "properties": {
+            "host": { "$ref": "#/$defs/mailHost" },
+            "port": { "enum": [465, 587] }
+          }
+        },
+        "auth": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": ["kind"],
+              "additionalProperties": false,
+              "properties": {
+                "kind": { "const": "password" },
+                "appPassword": { "type": "boolean" },
+                "help": { "type": "string", "maxLength": 300, "pattern": "^https://[^\\s]+$" }
+              }
+            },
+            {
+              "type": "object",
+              "required": ["kind", "authorize", "token", "scopes"],
+              "additionalProperties": false,
+              "properties": {
+                "kind": { "const": "oauth" },
+                "authorize": { "type": "string", "minLength": 10, "maxLength": 300, "pattern": "^https://[^\\s?#]+$" },
+                "token": { "type": "string", "minLength": 10, "maxLength": 300, "pattern": "^https://[^\\s?#]+$" },
+                "clientId": { "type": "string", "minLength": 1, "maxLength": 512, "pattern": "^[^\\s]+$" },
+                "scopes": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 20,
+                  "uniqueItems": true,
+                  "items": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^[^\\s]+$" }
+                },
+                "help": { "type": "string", "maxLength": 300, "pattern": "^https://[^\\s]+$" }
+              }
+            }
+          ]
+        },
+        "autoSavesSent": { "type": "boolean" }
+      }
+    },
+    "imapSource": {
+      "description": "source.json of a mail source speaking IMAP4 and SMTP submission (source format 21).",
+      "type": "object",
+      "required": ["id", "name", "kind", "category"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/personName" },
+        "kind": { "const": "imap" },
+        "category": { "$ref": "#/$defs/category" },
+        "site": { "$ref": "#/$defs/site" },
+        "about": { "$ref": "#/$defs/about" },
+        "via": { "$ref": "#/$defs/via" },
+        "settings": { "$ref": "#/$defs/source/properties/settings" },
+        "pacing": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "minIntervalMs": { "type": "integer", "minimum": 0 },
+            "actionsPerDay": { "type": "integer", "minimum": 1, "maximum": 100 },
+            "minActionIntervalMs": { "type": "integer", "minimum": 0, "maximum": 3600000 }
+          }
+        },
+        "countries": { "$ref": "#/$defs/countries" },
+        "implements": { "$ref": "#/$defs/implements" },
+        "presets": { "type": "array", "maxItems": 30, "items": { "$ref": "#/$defs/mailPreset" } }
+      }
+    },
+    "imapOperation": {
+      "description": "operations/<id>.json of a kind: imap source (source format 21).",
+      "type": "object",
+      "required": ["id", "title", "description", "effect", "command", "input", "output"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "$ref": "#/$defs/personTitle" },
+        "description": { "type": "string", "minLength": 1 },
+        "effect": { "enum": ["read", "action"] },
+        "command": {
+          "enum": [
+            "inbox.list",
+            "sent.list",
+            "drafts.list",
+            "folders.list",
+            "search.list",
+            "mail.open",
+            "mail.send",
+            "mail.reply",
+            "mail.archive",
+            "mail.flag",
+            "mail.move",
+            "mail.draft",
+            "mail.forward"
+          ]
+        },
+        "input": { "$ref": "https://json-schema.org/draft/2020-12/schema" },
+        "output": { "$ref": "https://json-schema.org/draft/2020-12/schema" },
+        "sendsOut": { "const": true },
+        "test": { "$ref": "#/$defs/test" }
+      },
+      "allOf": [
+        { "if": { "properties": { "effect": { "const": "read" } } }, "then": { "properties": { "sendsOut": false } } }
+      ]
+    }
+  }
+}

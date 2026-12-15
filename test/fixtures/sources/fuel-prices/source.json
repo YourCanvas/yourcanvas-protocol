@@ -1,0 +1,19 @@
+{
+  "id": "fuel-prices",
+  "name": "Fuel prices",
+  "category": "money",
+  "site": "https://www.cbs.nl",
+  "kind": "open",
+  "countries": ["NL"],
+  "operationOrigins": [
+    "https://datasets.cbs.nl"
+  ],
+  "credit": {
+    "text": "Fuel prices from CBS (Statistics Netherlands)",
+    "licence": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "pacing": {
+    "minIntervalMs": 1000,
+    "minRefetchMs": 21600000
+  }
+}

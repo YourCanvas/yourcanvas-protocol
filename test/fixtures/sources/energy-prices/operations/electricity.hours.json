@@ -1,0 +1,75 @@
+{
+  "id": "electricity.hours",
+  "title": "Electricity prices hour by hour",
+  "description": "The dynamic electricity price for each hour of today and, once it is known (in the afternoon), tomorrow, in euro per kWh with VAT, as EnergyZero publishes it. From EnergyZero.",
+  "effect": "read",
+  "sends": "Nothing of yours: the engine asks EnergyZero (api.energyzero.nl) for today's and tomorrow's prices, and it sees your internet address.",
+  "input": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "output": {
+    "type": "object",
+    "properties": {
+      "hours": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "at": {
+              "type": "string",
+              "format": "date-time",
+              "description": "The hour's start."
+            },
+            "price": {
+              "type": "number",
+              "description": "The price in euro per kWh, VAT included."
+            }
+          },
+          "required": [
+            "at",
+            "price"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "hours"
+    ],
+    "additionalProperties": false
+  },
+  "steps": [
+    {
+      "fetch": "/v1/energyprices",
+      "query": {
+        "fromDate": "{days.0.start}",
+        "tillDate": "{days.1.end}",
+        "interval": "4",
+        "usageType": "1",
+        "inclBtw": "true"
+      },
+      "body": "json"
+    },
+    {
+      "extract": {
+        "hours": {
+          "path": "Prices",
+          "each": {
+            "at": {
+              "path": "readingDate",
+              "type": "date"
+            },
+            "price": {
+              "path": "price",
+              "type": "number"
+            }
+          }
+        }
+      },
+      "as": "prices"
+    }
+  ],
+  "returns": "prices"
+}

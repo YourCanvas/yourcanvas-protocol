@@ -1,0 +1,14 @@
+{
+  "name": "Nieuwsfeeds",
+  "settings": {
+    "feed": {
+      "description": "Het adres van de feed (RSS of Atom), zoals de site het geeft."
+    }
+  },
+  "operations": {
+    "items.list": {
+      "title": "De nieuwste berichten",
+      "sends": "yourcanvas vraagt de feed op bij de site zelf, zoals elke feedlezer doet; die site ziet je internetadres. Verder gaat er niets mee."
+    }
+  }
+}

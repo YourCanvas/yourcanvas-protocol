@@ -1,0 +1,52 @@
+{
+  "id": "items.list",
+  "title": "The newest items",
+  "description": "The newest items of the feed, newest first: each with its title, time, link and a short summary, as plain text.",
+  "effect": "read",
+  "sends": "The engine asks the feed's own site for the feed, as any feed reader does; that site sees your internet address. Nothing else goes with it.",
+  "input": {
+    "type": "object",
+    "properties": { "limit": { "type": "integer", "minimum": 1, "maximum": 50, "description": "At most this many items; all the feed holds unless given." } },
+    "additionalProperties": false
+  },
+  "output": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "title": { "type": "string" },
+            "published": { "type": ["string", "null"], "format": "date-time", "description": "When it was published, if the feed says." },
+            "link": { "type": ["string", "null"], "description": "The address of the item's page, as text." },
+            "summary": { "type": "string", "description": "A short summary, as plain text; empty when the feed has none." }
+          },
+          "required": ["title", "published", "link", "summary"],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": ["items"],
+    "additionalProperties": false
+  },
+  "steps": [
+    { "fetch": "{settings.feed}", "body": "feed" },
+    {
+      "extract": {
+        "items": {
+          "path": "items",
+          "each": {
+            "title": { "path": "title", "type": "text" },
+            "published": { "path": "published", "type": "date", "default": null },
+            "link": { "path": "link", "type": "url", "default": null },
+            "summary": { "path": "summary", "type": "text", "default": "" }
+          }
+        }
+      },
+      "as": "feed"
+    }
+  ],
+  "returns": "feed",
+  "limit": "{input.limit}"
+}

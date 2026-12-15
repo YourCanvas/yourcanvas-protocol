@@ -1,0 +1,7 @@
+{ "label": "GitHub", "sub": "status",
+  "view": { "type": "table", "items": { "$from": "incidents", "path": "items" }, "limit": 5,
+    "columns": [{ "header": "Incident", "value": { "$item": "title" } },
+      { "header": "State",
+        "value": { "cases": { "on": { "$item": "title" }, "when": [{ "is": { "matches": "^Resolved" }, "value": "solved" }],
+            "otherwise": "open" } }, "tone": { "bad": { "not": { "field": "title", "matches": "^Resolved" } } } },
+      { "header": "Since", "value": { "$item": "published", "as": "time" } }], "divide": true }, "size": "square" }

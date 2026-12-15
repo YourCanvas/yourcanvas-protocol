@@ -1,0 +1,20 @@
+{ "steps": [
+    { "id": "forecast", "account": "<the weather's account>", "operation": "forecast.hours", "input": { "lat": 52.37, "lon": 4.53 } },
+    { "id": "weekend", "list": {
+        "from": [{ "$from": "forecast", "items": "hours" }],
+        "where": [{ "field": "at", "weekday": ["sat", "sun"] }],
+        "group": { "by": "at", "per": "day" },
+        "totals": { "low": { "min": "temperature" }, "high": { "max": "temperature" }, "rain": { "sum": "rain" } },
+        "orderBy": { "field": "key", "dir": "asc" },
+        "limit": 2 } }
+  ],
+  "tile": { "label": "Zandvoort", "sub": "this weekend",
+    "view": { "type": "repeat", "items": { "$from": "weekend", "path": "items" }, "limit": 2, "fill": true, "divide": true,
+      "item": { "type": "row", "gap": "sm",
+        "children": [{ "type": "text", "role": "title", "value": { "$item": "key", "as": "time" } },
+          { "type": "col", "gap": "xs",
+            "children": [{ "type": "text", "role": "title", "value": { "$item": "high", "as": "number", "unit": "celsius" },
+                "lines": 2, "tone": { "hi": { "field": "rain", "below": 1 } } },
+              { "type": "text", "role": "meta", "value": { "$item": "low", "as": "number", "unit": "celsius" },
+                "lines": 1 }], "grow": true },
+          { "type": "text", "role": "meta", "value": { "$item": "rain", "as": "number", "unit": "millimeter" } }] } } } }

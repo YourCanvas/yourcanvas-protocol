@@ -1,0 +1,9 @@
+{
+  "name": "Hypotheekrente",
+  "operations": {
+    "rate.latest": {
+      "title": "De gemiddelde hypotheekrente in Nederland",
+      "sends": "Niets van jou: yourcanvas vraagt de datadienst van de Europese Centrale Bank (data-api.ecb.europa.eu) om de Nederlandse rente, en die ziet je internetadres."
+    }
+  }
+}

@@ -1,0 +1,122 @@
+{
+  "id": "home.list",
+  "title": "List your timeline",
+  "description": "Posts from your \"For you\" timeline, in the order X shows them: who posted, the text, the time and the link. Ads (posts without a time) are left out; a repost shows the original post. It scrolls until it has the number you asked for, or for at most half a minute.",
+  "effect": "read",
+  "input": {
+    "type": "object",
+    "properties": {
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100
+      }
+    },
+    "required": [
+      "limit"
+    ],
+    "additionalProperties": false
+  },
+  "output": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            },
+            "handle": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            },
+            "postedAt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "link": {
+              "type": "string",
+              "pattern": "^https://x\\.com/"
+            }
+          },
+          "required": [
+            "id",
+            "handle",
+            "name",
+            "text",
+            "postedAt",
+            "link"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "items"
+    ],
+    "additionalProperties": false
+  },
+  "steps": [
+    {
+      "goto": "/home"
+    },
+    {
+      "wait": "article[data-testid='tweet']"
+    },
+    {
+      "extract": {
+        "items": {
+          "css": "article[data-testid='tweet']",
+          "each": {
+            "id": {
+              "css": "a[href*='/status/']:has(> time)",
+              "get": "@href",
+              "after": "/status/"
+            },
+            "handle": {
+              "css": "a[href*='/status/']:has(> time)",
+              "get": "@href",
+              "after": "/",
+              "before": "/status/"
+            },
+            "name": {
+              "css": "[data-testid='User-Name'] a[role='link']",
+              "default": ""
+            },
+            "text": {
+              "css": "[data-testid='tweetText']",
+              "default": ""
+            },
+            "postedAt": {
+              "css": "time",
+              "get": "@datetime",
+              "type": "date"
+            },
+            "link": {
+              "css": "a[href*='/status/']:has(> time)",
+              "get": "@href",
+              "type": "url"
+            }
+          },
+          "only": "article:has(a[href*='/status/'] > time)"
+        }
+      },
+      "as": "timeline"
+    }
+  ],
+  "returns": "timeline",
+  "limit": "{input.limit}",
+  "more": {
+    "scroll": "main",
+    "key": "id"
+  }
+}

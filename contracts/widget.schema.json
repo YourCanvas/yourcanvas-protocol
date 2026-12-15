@@ -1,0 +1,506 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://yourcanvas.ai/schemas/assistant-engine/widget.schema.json",
+  "title": "A widget file, format 13",
+  "description": "One widget as data only, from which an engine makes it again on the sources the connection engine has: the fixed run that reads, its tile (a header and a view, a tree of building blocks bound to the run's output), the questions asked before it starts, a made-up result for the example, and its words in English with other languages under i18n. Never an account, a person's answer, an outcome, a time zone, code, markup or a model's instruction. The engine derives which sources it reads, how often, and that it uses no AI.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "id", "version", "group", "wall", "name", "line", "taskName", "when", "steps", "tile", "sample"],
+  "properties": {
+    "format": { "const": 16, "description": "The format of this file: 16. Format 16 added to the thread block a sender's face (avatar), a message's several pictures, a GIF or a video (motion, duration), the clip that plays in place and the link that opens it. Format 15 added the pictures block (a list's pictures, up to four) and the quote block (blocks in a quiet frame, a quoted post). Format 14 added a setting's options read on the person's own account (`from`): their task lists, calendars or chats, picked by name. Format 13 added the thread block: a chat's messages as bubbles in an opened item's view. Format 12 added `any`: a slot standing on any source implementing a named interface (such as mail). Files of format 5 to 12 are read as they are." },
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,39}$", "description": "A fixed name in small letters, the same in every version: weather." },
+    "version": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "1, 2, ...: one more with each change." },
+    "group": { "enum": ["day", "work", "follow", "money", "travel", "health"], "description": "Where it stands among the others." },
+    "wall": { "enum": ["lake-mcdonald", "sea-of-cloud", "city-blue-hour", "misty-forest", "valley-cloud", "denali"], "description": "The photo behind its example, one of those that come with the app." },
+    "name": { "$ref": "#/definitions/name" },
+    "line": { "$ref": "#/definitions/line" },
+    "taskName": { "$ref": "#/definitions/taskName" },
+    "when": {
+      "type": "object", "additionalProperties": false, "required": ["rrule"],
+      "description": "How often it reads: { \"rrule\": <an RRULE> }, in the person's time zone, which the file never holds.",
+      "properties": { "rrule": { "type": "string", "minLength": 1, "maxLength": 200 } }
+    },
+    "any": {
+      "type": "object", "minProperties": 1, "maxProperties": 5, "propertyNames": { "$ref": "#/definitions/askId" },
+      "additionalProperties": { "enum": ["mail"] },
+      "description": "Format 12: slots that stand on any source implementing a named interface (such as mail) instead of one named source. Steps, detail.open.read, tile.aside.act and {account.<slot>} name the slot."
+    },
+    "asks": {
+      "type": "object", "maxProperties": 5, "propertyNames": { "$ref": "#/definitions/askId" }, "additionalProperties": { "$ref": "#/definitions/ask" },
+      "description": "The questions asked before it starts, by a short name a step's settings or a text refers to: a source's setting (a feed's address, a status page), which picks the connection it reads and stays as it is once added. A value the person may change later is a setting."
+    },
+    "settings": {
+      "type": "object", "maxProperties": 8, "propertyNames": { "$ref": "#/definitions/askId" }, "additionalProperties": { "$ref": "#/definitions/setting" },
+      "description": "Its settings, by a short name its steps take them by ({ \"$setting\" } as a read's input value, a place's with \"field\", or a read's each over a list, { \"$query\" } in one, a condition's equals, contains or in in a list step's where): they go onto the task with their values, which the person and the assistant change later. A choice's label, a text, a number, or a place's name, region or country may go into the tile's words ({region.label}, {place.name}), filled in each time the tile is drawn, so they follow a change; never into the task's name."
+    },
+    "steps": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "$ref": "#/definitions/step" } },
+    "tile": { "$ref": "#/definitions/tile" },
+    "look": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,29}$", "description": "Its look on a canvas, a short word the client draws: standard when left out." },
+    "size": {
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "description": "Its size per form of the canvas's grid, in columns and rows: from one unit to four in that form, no wider than the form (the grid of contracts/interface.json, $defs.grid); a form left out takes square.",
+      "properties": { "wide": { "$ref": "#/definitions/size" }, "medium": { "$ref": "#/definitions/size" }, "narrow": { "$ref": "#/definitions/size" } }
+    },
+    "sample": { "$ref": "#/definitions/sample" },
+    "i18n": {
+      "type": "object", "maxProperties": 40,
+      "propertyNames": { "type": "string", "maxLength": 35, "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$" },
+      "additionalProperties": { "$ref": "#/definitions/translation" },
+      "description": "Per language, by its BCP 47 tag (nl, pt-BR), the words for a person under the same keys as the English: name, line, taskName, asks' labels, settings' labels, picks and options (by their values), the tile's header (label, sub, foot), its views' fixed texts under tile.texts by where they are (view.children.0.value), and the sample in that language's words. A missing one falls back to a shorter tag, then to the English."
+    }
+  },
+  "definitions": {
+    "name": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "^\\S(.*\\S)?$", "description": "Its name, shown where widgets are listed." },
+    "line": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "^\\S(.*\\S)?$", "description": "What it shows, in one sentence." },
+    "taskName": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^\\S(.*\\S)?$", "description": "The name of the task it makes; may hold an answer's placeholders such as {feed.host}, filled in once when it is made, never a setting's." },
+    "label": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "^\\S(.*\\S)?$" },
+    "fixedText": { "type": "string", "minLength": 1, "maxLength": 200, "pattern": "\\S" },
+    "askId": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,29}$", "not": { "const": "account" }, "description": "A short name; not account, which a placeholder uses for an account's name." },
+    "stepId": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,29}$" },
+    "sample": {
+      "type": "object", "maxProperties": 10, "propertyNames": { "$ref": "#/definitions/stepId" }, "additionalProperties": { "$ref": "#/definitions/literal" },
+      "description": "Made-up output per step, for the example: only the paths the tile's view shows are needed. In English on top; a language's own under i18n.<tag>.sample, the same shape."
+    },
+    "optionValue": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^\\S(.*\\S)?$", "description": "What the option gives a step: the same in every language." },
+    "option": {
+      "type": "object", "additionalProperties": false, "required": ["value", "label"],
+      "description": "An option of a setting: the value it gives, the label a person picks it by, a short line under it.",
+      "properties": { "value": { "$ref": "#/definitions/optionValue" }, "label": { "$ref": "#/definitions/label" }, "hint": { "$ref": "#/definitions/hint" } }
+    },
+    "hint": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^\\S(.*\\S)?$", "description": "A short line under an option's label." },
+    "path": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[^.\\s\\[\\]]+(\\.[^.\\s\\[\\]]+)*$" },
+    "ask": {
+      "description": "{ \"kind\": \"address\", \"label\", \"sample\": { \"value\": <an https address> } }: giving its value, its host and its origin (https://<host>, without a path); { \"kind\": \"text\", \"label\", \"sample\": { \"value\" } }: a short text.",
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["kind", "label", "sample"],
+          "properties": {
+            "kind": { "const": "address" }, "label": { "$ref": "#/definitions/label" },
+            "sample": { "type": "object", "additionalProperties": false, "required": ["value"], "properties": { "value": { "type": "string", "maxLength": 500, "pattern": "^https://[^\\s@#]+$" } } }
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["kind", "label", "sample"],
+          "properties": {
+            "kind": { "const": "text" }, "label": { "$ref": "#/definitions/label" },
+            "sample": { "type": "object", "additionalProperties": false, "required": ["value"], "properties": { "value": { "type": "string", "minLength": 1, "maxLength": 200 } } }
+          }
+        }
+      ]
+    },
+    "setting": {
+      "type": "object", "additionalProperties": false, "required": ["kind", "label"],
+      "description": "A setting the person changes after adding it (Customise) and the assistant proposes to change: text, a list of texts (of fixed options when it has them: picks among them), a number (min to max), a choice of one of 2 to 30 options (or of the items a read lists, from), a toggle, or a place (looked up through the source places: name, region, country, latitude, longitude). default is its value when added (one without is given when the widget is added); sample the value its example is drawn and checked with, else the default (one of them there); pick the few words a card says while it waits for it (\"Pick your region\").",
+      "properties": {
+        "kind": { "enum": ["text", "list", "number", "choice", "toggle", "place"] },
+        "label": { "$ref": "#/definitions/label" },
+        "pick": { "$ref": "#/definitions/pick" },
+        "options": { "type": "array", "minItems": 1, "maxItems": 30, "items": { "$ref": "#/definitions/option" }, "description": "A choice's 2 to 30, a list's 2 to 20; with from, 1 or more, shown before those its read lists." },
+        "from": { "$ref": "#/definitions/settingFrom" },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "default": { "$ref": "#/definitions/settingValue" },
+        "sample": { "$ref": "#/definitions/settingValue" }
+      }
+    },
+    "settingFrom": {
+      "type": "object", "additionalProperties": false, "required": ["source", "operation", "items", "value", "label"],
+      "description": "Format 14: a choice's or a list's options read on the person's own account when the file cannot hold them (their task lists, calendars, chats), instead of options. source and operation a read of a source the steps read; input values as they are; items the dotted path to the list in its output; of each item value what the setting keeps (an id, or the name where the source keys by name), label what a person picks it by, hint a short line under it.",
+      "properties": {
+        "source": { "type": "string", "minLength": 1 }, "operation": { "type": "string", "minLength": 1 }, "input": { "type": "object" },
+        "items": { "$ref": "#/definitions/fieldPath" }, "value": { "$ref": "#/definitions/fieldPath" }, "label": { "$ref": "#/definitions/fieldPath" }, "hint": { "$ref": "#/definitions/fieldPath" }
+      }
+    },
+    "fieldPath": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[^.\\s\\[\\]]+(\\.[^.\\s\\[\\]]+)*$", "description": "A dotted path to a field: items, data.lists." },
+    "pick": { "type": "string", "minLength": 1, "maxLength": 40, "pattern": "^\\S(.*\\S)?$", "description": "The few words a card says while it waits for this setting: Pick your region." },
+    "settingValue": {
+      "description": "A setting's value: a text, a list of texts, a number, an option's value, true or false, or a place.",
+      "anyOf": [
+        { "type": "string", "maxLength": 200 },
+        { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 100 } },
+        { "type": "number" },
+        { "type": "boolean" },
+        {
+          "type": "object", "additionalProperties": false, "required": ["name", "region", "country", "latitude", "longitude"],
+          "properties": {
+            "name": { "type": "string", "minLength": 1, "maxLength": 100 }, "region": { "type": ["string", "null"], "maxLength": 100 }, "country": { "type": ["string", "null"], "maxLength": 100 },
+            "latitude": { "type": "number", "minimum": -90, "maximum": 90 }, "longitude": { "type": "number", "minimum": -180, "maximum": 180 }
+          }
+        }
+      ]
+    },
+    "settingRef": {
+      "type": "object", "additionalProperties": false, "required": ["$setting"],
+      "properties": { "$setting": { "$ref": "#/definitions/askId" }, "field": { "enum": ["latitude", "longitude", "name", "region", "country"], "description": "Of a place's setting, the field the input takes." } }
+    },
+    "queryRef": {
+      "type": "object", "additionalProperties": false, "required": ["$query"],
+      "description": "Words built from fixed words and settings, side by side: a piece { setting, prefix?, join?, suffix?, quote? } is its setting's items joined between its prefix and suffix, left out when the setting is empty; quote takes \" \\ ( ) { } and line breaks out of each item and puts it between quotes.",
+      "properties": {
+        "$query": {
+          "type": "array", "minItems": 1, "maxItems": 20,
+          "items": {
+            "anyOf": [
+              { "type": "string", "maxLength": 200 },
+              {
+                "type": "object", "additionalProperties": false, "required": ["setting"],
+                "properties": { "setting": { "$ref": "#/definitions/askId" }, "prefix": { "type": "string", "maxLength": 200 }, "join": { "type": "string", "maxLength": 200 }, "suffix": { "type": "string", "maxLength": 200 }, "quote": { "type": "boolean" } }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "askRef": {
+      "type": "object", "additionalProperties": false, "required": ["$ask"],
+      "properties": { "$ask": { "$ref": "#/definitions/askId" }, "field": { "enum": ["host", "origin"] } }
+    },
+    "itemRef": {
+      "type": "object", "additionalProperties": false, "required": ["$item"],
+      "description": "In a read with each: the text of the list setting it runs for.",
+      "properties": { "$item": { "const": "value" } }
+    },
+    "fromRef": {
+      "type": "object", "additionalProperties": false, "required": ["$from", "path"],
+      "properties": { "$from": { "$ref": "#/definitions/stepId" }, "path": { "$ref": "#/definitions/path" } }
+    },
+    "literalKey": { "type": "string", "minLength": 1, "maxLength": 60, "pattern": "^[^$]" },
+    "literal": {
+      "description": "A value as it is: a text of at most 500 characters, a number, true, false, null, a list of at most 20 or an object of at most 20 keys of these; no key starts with $.",
+      "anyOf": [
+        { "type": "string", "maxLength": 500 },
+        { "type": ["number", "boolean", "null"] },
+        { "type": "array", "maxItems": 20, "items": { "$ref": "#/definitions/literal" } },
+        { "type": "object", "maxProperties": 20, "propertyNames": { "$ref": "#/definitions/literalKey" }, "additionalProperties": { "$ref": "#/definitions/literal" } }
+      ]
+    },
+    "step": {
+      "description": "A read of a source, or a list step on the lists of reads before it: { \"id\", \"list\" }.",
+      "tsType": "ListStep | ReadStep",
+      "if": { "type": "object", "required": ["list"] }, "then": { "$ref": "#/definitions/listStep" }, "else": { "$ref": "#/definitions/readStep" }
+    },
+    "listStep": {
+      "type": "object", "additionalProperties": false, "required": ["id", "list"],
+      "description": "A step that works on lists earlier steps gave, with no AI and no call, always in this order: their items in one list, each tagged with where it came from; those that meet every condition of where; grouped by group, with its totals; ordered by orderBy; the first limit. Its output is { \"items\": [...] }, and { \"totals\" } beside them when it has totals and no group.",
+      "properties": {
+        "id": { "$ref": "#/definitions/stepId" },
+        "list": {
+          "type": "object", "additionalProperties": false, "required": ["from", "limit"],
+          "properties": {
+            "from": {
+              "type": "array", "minItems": 1, "maxItems": 10,
+              "items": { "$ref": "#/definitions/listFrom" }
+            },
+            "where": { "type": "array", "minItems": 1, "maxItems": 4, "items": { "$ref": "#/definitions/condition" }, "description": "Conditions that all hold for an item it keeps. A condition's equals, contains or in (whole, or a value of it), in the list or under its not, may be a setting { \"$setting\" }: put in before every run, the condition left out while the setting is empty." },
+            "group": {
+              "type": "object", "additionalProperties": false, "required": ["by"],
+              "description": "{ \"by\": \"<field>\", \"per\"?: \"day\" }: one item per value of the field (per day of a time, in the task's time zone, as YYYY-MM-DD), { \"key\", <each total> }, in the order they first come.",
+              "properties": { "by": { "$ref": "#/definitions/path" }, "per": { "const": "day" } }
+            },
+            "totals": {
+              "type": "object", "minProperties": 1, "maxProperties": 10, "propertyNames": { "pattern": "^[a-z][A-Za-z0-9]{0,29}$" },
+              "additionalProperties": { "$ref": "#/definitions/total" },
+              "description": "{ \"<name>\": { \"sum\" | \"average\" | \"min\" | \"max\": \"<field>\" } or { \"count\": true } }: per group, or without group over all the items it keeps, as { \"items\", \"totals\" }."
+            },
+            "orderBy": { "type": "object", "additionalProperties": false, "required": ["field", "dir"], "properties": { "field": { "$ref": "#/definitions/path" }, "dir": { "enum": ["asc", "desc"] } } },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 50 }
+          }
+        }
+      }
+    },
+    "total": {
+      "type": "object", "minProperties": 1, "maxProperties": 1, "additionalProperties": false,
+      "description": "one of { \"sum\": \"<field>\" }, { \"average\": \"<field>\" }, { \"min\": \"<field>\" }, { \"max\": \"<field>\" } (of numbers; min and max of times too) or { \"count\": true }",
+      "properties": {
+        "sum": { "$ref": "#/definitions/path" }, "average": { "$ref": "#/definitions/path" },
+        "min": { "$ref": "#/definitions/path" }, "max": { "$ref": "#/definitions/path" }, "count": { "const": true }
+      }
+    },
+    "listFrom": {
+      "type": "object", "additionalProperties": false, "required": ["$from", "items"],
+      "description": "{ \"$from\": \"<an earlier step's id>\", \"items\": \"<dotted path to its list>\", \"tag\"?: { \"<field>\": \"<words>\" }, \"carry\"?: [\"<field of an outer item>\"] }",
+      "properties": {
+        "$from": { "$ref": "#/definitions/stepId" },
+        "items": { "$ref": "#/definitions/path", "description": "Where the list is, as a dotted path; a part that is a list goes into each of its items: years.holidays.regions is every region of every holiday of every year." },
+        "tag": { "type": "object", "minProperties": 1, "maxProperties": 1, "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9_]{0,29}$" }, "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 30 }, "description": "{ \"<field>\": \"<words>\" }: each item of this list gets this field with these words, to say where it came from, such as { \"source\": \"FD\" }." },
+        "carry": { "type": "array", "minItems": 1, "maxItems": 5, "uniqueItems": true, "items": { "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "object", "additionalProperties": false, "required": ["field", "as"], "properties": { "field": { "type": "string", "minLength": 1 }, "as": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]{0,29}$" } } }] }, "description": "Fields of the outer items that each item takes, the nearest first; an item's own field wins. { \"field\", \"as\" } keeps it under a new name." }
+      }
+    },
+    "readStep": {
+      "type": "object", "additionalProperties": false, "required": ["id", "source", "operation"],
+      "description": "One read: the source and its read by their ids, never a digest or an account. A value of its input is as it is, a setting ({ \"$setting\" }, { \"$query\" }) or an earlier step's output ({ \"$from\", \"path\" }); a source with settings (a feed's address) takes them here, each an answer, so a file never brings a setting the person did not give. With each it reads once per text of a list setting, { \"$item\": \"value\" } in its input that text; its output is a list of { item, output }, which a list step takes (items \"output.<path>\" for the lists in the outputs, \"output\" for each output whole, carry [\"item\"] for the text).",
+      "properties": {
+        "id": { "$ref": "#/definitions/stepId" },
+        "source": { "type": "string", "pattern": "^[a-z][a-z0-9.-]{0,59}$" },
+        "operation": { "type": "string", "pattern": "^[a-z][A-Za-z0-9._-]{0,59}$" },
+        "input": {
+          "type": "object", "maxProperties": 20, "propertyNames": { "$ref": "#/definitions/literalKey" },
+          "additionalProperties": {
+            "description": "an earlier step's output { \"$from\", \"path\" }, a setting { \"$setting\", \"field\"? }, words built from settings { \"$query\": [...] }, the text each runs for { \"$item\": \"value\" }, or a value as it is: a text of at most 500 characters, a number, true, false, null, or a list or object of at most 20 of these, no key starting with $",
+            "anyOf": [{ "$ref": "#/definitions/fromRef" }, { "$ref": "#/definitions/settingRef" }, { "$ref": "#/definitions/queryRef" }, { "$ref": "#/definitions/itemRef" }, { "$ref": "#/definitions/literal" }]
+          }
+        },
+        "each": {
+          "type": "object", "additionalProperties": false, "required": ["$setting", "limit"],
+          "description": "{ \"$setting\": \"<a list setting's name>\", \"limit\": <1 to 10> }: the read once per text of the list, the first limit of them.",
+          "properties": { "$setting": { "$ref": "#/definitions/askId" }, "limit": { "type": "integer", "minimum": 1, "maximum": 10 } }
+        },
+        "settings": {
+          "type": "object", "maxProperties": 10, "propertyNames": { "$ref": "#/definitions/literalKey" },
+          "additionalProperties": {
+            "description": "an answer { \"$ask\", \"field\"? }: a source's setting is always asked, never in the file",
+            "anyOf": [{ "$ref": "#/definitions/askRef" }]
+          }
+        }
+      }
+    },
+    "binding": {
+      "description": "A value: fixed words (which may hold placeholders), a number as it is, a value from the run's output with what it is, a count, cases, or a local value the app writes from the device.",
+      "anyOf": [
+        { "type": "string", "maxLength": 200 }, { "type": "number" },
+        { "$ref": "#/definitions/valueRef" }, { "$ref": "#/definitions/count" }, { "$ref": "#/definitions/cases" },
+        { "type": "object", "additionalProperties": false, "required": ["local"], "properties": { "local": { "enum": ["greeting", "day", "date", "time", "week", "name", "canvas", "widgets"] } } }
+      ]
+    },
+    "kind": { "enum": ["text", "number", "amount", "time", "relative", "picture"], "description": "What a value is, so the app writes it in the person's language: text when left out." },
+    "currency": {
+      "description": "An amount's currency: its code, such as EUR, or where the data has it ({ \"$item\": \"currency\" }, a step's output, what opening read), in any case.",
+      "anyOf": [
+        { "type": "string", "pattern": "^[A-Z]{3}$" },
+        { "type": "object", "additionalProperties": false, "required": ["$from", "path"], "properties": { "$from": { "$ref": "#/definitions/stepId" }, "path": { "$ref": "#/definitions/path" }, "first": { "$ref": "#/definitions/path" }, "last": { "$ref": "#/definitions/path" }, "limit": { "type": "integer", "minimum": 1, "maximum": 60 } } },
+        { "type": "object", "additionalProperties": false, "required": ["$item"], "properties": { "$item": { "$ref": "#/definitions/path" }, "first": { "$ref": "#/definitions/path" }, "last": { "$ref": "#/definitions/path" }, "limit": { "type": "integer", "minimum": 1, "maximum": 60 } } },
+        { "type": "object", "additionalProperties": false, "required": ["$open"], "properties": { "$open": { "$ref": "#/definitions/path" }, "first": { "$ref": "#/definitions/path" }, "last": { "$ref": "#/definitions/path" }, "limit": { "type": "integer", "minimum": 1, "maximum": 60 } } }
+      ]
+    },
+    "valueRef": {
+      "description": "A value in the data: a step's output { \"$from\", \"path\" }, the item of the list it is in { \"$item\" }, or what opening an item read { \"$open\" }; with as, currency (an amount: its code, or where the data has it) and minor (true: in the smallest unit), unit (a number), decimals (a number or an amount: how many it always shows, 0 to 4), and first or last: the field of the first or last item of the list there (with limit beside last, of its first so many).",
+      "anyOf": [
+        { "type": "object", "additionalProperties": false, "required": ["$from", "path"], "properties": { "$from": { "$ref": "#/definitions/stepId" }, "path": { "$ref": "#/definitions/path" }, "as": { "$ref": "#/definitions/kind" }, "currency": { "$ref": "#/definitions/currency" }, "minor": { "const": true, "description": "An amount the data counts in its currency's smallest unit (Stripe's 1099 for 10.99 EUR); the app writes it in whole units." }, "unit": { "$ref": "#/definitions/unit" }, "decimals": { "type": "integer", "minimum": 0, "maximum": 4 }, "first": { "$ref": "#/definitions/path" }, "last": { "$ref": "#/definitions/path" }, "limit": { "type": "integer", "minimum": 1, "maximum": 60 } } },
+        { "type": "object", "additionalProperties": false, "required": ["$item"], "properties": { "$item": { "$ref": "#/definitions/path" }, "as": { "$ref": "#/definitions/kind" }, "currency": { "$ref": "#/definitions/currency" }, "minor": { "const": true, "description": "An amount the data counts in its currency's smallest unit (Stripe's 1099 for 10.99 EUR); the app writes it in whole units." }, "unit": { "$ref": "#/definitions/unit" }, "decimals": { "type": "integer", "minimum": 0, "maximum": 4 }, "first": { "$ref": "#/definitions/path" }, "last": { "$ref": "#/definitions/path" }, "limit": { "type": "integer", "minimum": 1, "maximum": 60 } } },
+        { "type": "object", "additionalProperties": false, "required": ["$open"], "properties": { "$open": { "$ref": "#/definitions/path" }, "as": { "$ref": "#/definitions/kind" }, "currency": { "$ref": "#/definitions/currency" }, "minor": { "const": true, "description": "An amount the data counts in its currency's smallest unit (Stripe's 1099 for 10.99 EUR); the app writes it in whole units." }, "unit": { "$ref": "#/definitions/unit" }, "decimals": { "type": "integer", "minimum": 0, "maximum": 4 }, "first": { "$ref": "#/definitions/path" }, "last": { "$ref": "#/definitions/path" }, "limit": { "type": "integer", "minimum": 1, "maximum": 60 } } }
+      ]
+    },
+    "listRef": {
+      "description": "Where a list is: a step's output { \"$from\", \"path\" }, a list in the item { \"$item\" }, or in what opening read { \"$open\" }.",
+      "anyOf": [
+        { "type": "object", "additionalProperties": false, "required": ["$from", "path"], "properties": { "$from": { "$ref": "#/definitions/stepId" }, "path": { "$ref": "#/definitions/path" } } },
+        { "type": "object", "additionalProperties": false, "required": ["$item"], "properties": { "$item": { "$ref": "#/definitions/path" } } },
+        { "type": "object", "additionalProperties": false, "required": ["$open"], "properties": { "$open": { "$ref": "#/definitions/path" } } }
+      ]
+    },
+    "count": {
+      "type": "object", "additionalProperties": false, "required": ["count"],
+      "description": "How many items a list has, only those that meet where ({ \"field\" } alone for true); always a number.",
+      "properties": { "count": { "anyOf": [
+        { "type": "object", "additionalProperties": false, "required": ["$from", "path"], "properties": { "$from": { "$ref": "#/definitions/stepId" }, "path": { "$ref": "#/definitions/path" }, "where": { "$ref": "#/definitions/condition" } } },
+        { "type": "object", "additionalProperties": false, "required": ["$item"], "properties": { "$item": { "$ref": "#/definitions/path" }, "where": { "$ref": "#/definitions/condition" } } },
+        { "type": "object", "additionalProperties": false, "required": ["$open"], "properties": { "$open": { "$ref": "#/definitions/path" }, "where": { "$ref": "#/definitions/condition" } } }
+      ] } }
+    },
+    "caseValue": { "anyOf": [{ "type": "string", "maxLength": 200 }, { "$ref": "#/definitions/valueRef" }], "description": "fixed words (\"\" shows nothing), or a value in the data" },
+    "cases": {
+      "type": "object", "additionalProperties": false, "required": ["cases"],
+      "description": "A value chosen by condition: the first case whose condition the value at on meets, otherwise's when none does.",
+      "properties": { "cases": {
+        "type": "object", "additionalProperties": false, "required": ["on", "when", "otherwise"],
+        "properties": {
+          "on": { "$ref": "#/definitions/valueRef" },
+          "when": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "type": "object", "additionalProperties": false, "required": ["is", "value"], "properties": { "is": { "$ref": "#/definitions/caseIs" }, "value": { "$ref": "#/definitions/caseValue" } } } },
+          "otherwise": { "$ref": "#/definitions/caseValue" }
+        }
+      } }
+    },
+    "caseIs": {
+      "description": "A condition on the value at on, without field; a list means all of them.",
+      "anyOf": [{ "$ref": "#/definitions/condition" }, { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/condition" } }]
+    },
+    "unit": {
+      "enum": ["celsius", "fahrenheit", "percent", "degree", "millimeter", "centimeter", "meter", "kilometer", "mile", "meter-per-second", "kilometer-per-hour", "mile-per-hour", "liter", "gram", "kilogram", "second", "minute", "hour", "day", "kilobyte", "megabyte", "gigabyte"]
+    },
+    "tile": {
+      "type": "object", "additionalProperties": false, "required": ["view"],
+      "description": "Its tile: a header of fixed words (label, sub, foot) and its view, a tree of building blocks bound to the run's output (the check in src/widget/blocks.ts says each block's props in words); a detail, what opening it shows: a view of its own, and a read run when an item is opened, whose view shows the item ($item) and what the read gave ($open). Never a button, an approval strip or a tap that runs: a gallery widget only reads; it may let the person set an item aside (aside), an action they start and approve as its source's switch says.",
+      "properties": {
+        "label": { "$ref": "#/definitions/headerLabel" }, "sub": { "$ref": "#/definitions/headerSub" }, "foot": { "$ref": "#/definitions/headerFoot" },
+        "view": { "$ref": "#/definitions/block" },
+        "hidden": {
+          "type": "array", "minItems": 1, "maxItems": 180, "uniqueItems": true, "items": { "type": "string", "minLength": 1, "maxLength": 30 },
+          "description": "The parts turned off, by their slots' names (each a slot of its view or detail; never every part of its view): drawn without them, each a switch to turn on again. Left out when none is."
+        },
+        "aside": {
+          "type": "object", "additionalProperties": false, "required": ["verb", "act", "back"],
+          "description": "Setting an item aside (format 8): an action of a source the steps read, run on one item of the list the view opens with when the person asks; the item leaves the list once it is done, until the values at back change. Its input values as they are or the item's ({ \"$item\" }).",
+          "properties": {
+            "verb": { "type": "string", "minLength": 1, "maxLength": 24, "pattern": "^\\S(.*\\S)?$", "description": "The control's words, such as Archive." },
+            "act": {
+              "type": "object", "additionalProperties": false, "required": ["source", "operation"],
+              "properties": {
+                "source": { "type": "string", "pattern": "^[a-z][a-z0-9.-]{0,59}$" },
+                "operation": { "type": "string", "pattern": "^[a-z][A-Za-z0-9._-]{0,59}$" },
+                "input": { "type": "object", "maxProperties": 20, "propertyNames": { "$ref": "#/definitions/literalKey" }, "additionalProperties": { "anyOf": [
+                  { "type": "object", "additionalProperties": false, "required": ["$item"], "properties": { "$item": { "$ref": "#/definitions/path" } } }, { "$ref": "#/definitions/literal" }
+                ] } }
+              }
+            },
+            "back": { "type": "array", "minItems": 1, "maxItems": 5, "uniqueItems": true, "items": { "$ref": "#/definitions/path" }, "description": "The item's fields whose values, when the source shows others, bring a done item back." }
+          }
+        },
+        "detail": {
+          "type": "object", "additionalProperties": false, "minProperties": 1,
+          "properties": {
+            "view": { "$ref": "#/definitions/block" },
+            "open": {
+              "type": "object", "additionalProperties": false, "required": ["read", "view"],
+              "properties": {
+                "read": {
+                  "type": "object", "additionalProperties": false, "required": ["source", "operation"],
+                  "description": "The read run when an item is opened: a read of a source the steps read, its input values as they are or the opened item's ({ \"$item\" }).",
+                  "properties": {
+                    "source": { "type": "string", "pattern": "^[a-z][a-z0-9.-]{0,59}$" },
+                    "operation": { "type": "string", "pattern": "^[a-z][A-Za-z0-9._-]{0,59}$" },
+                    "input": { "type": "object", "maxProperties": 20, "propertyNames": { "$ref": "#/definitions/literalKey" }, "additionalProperties": { "anyOf": [
+                      { "type": "object", "additionalProperties": false, "required": ["$item"], "properties": { "$item": { "$ref": "#/definitions/path" } } }, { "$ref": "#/definitions/literal" }
+                    ] } }
+                  }
+                },
+                "view": { "$ref": "#/definitions/block" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "toneSet": {
+      "description": "A tone as it is, or { <tone>: <when> }: on a list's item a condition on a field of the item, elsewhere on the block's own value. bad (really wrong), hi (what matters now, in the canvas's accent), good, off (no longer counts); the first that holds. The only colour a widget asks for.",
+      "anyOf": [{ "enum": ["bad", "hi", "good", "off"] }, { "$ref": "#/definitions/tone" }]
+    },
+    "block": {
+      "type": "object", "additionalProperties": false, "required": ["type"],
+      "description": "A building block: its type and its props, roles and tones, never a colour, a size, a font or markup. Which props each type takes is checked in words (src/widget/blocks.ts, BLOCKS).",
+      "properties": {
+        "type": { "enum": ["col", "row", "grid", "repeat", "timeline", "thread", "text", "badge", "dot", "delta", "avatar", "image", "pictures", "quote", "icon", "spark", "bars", "meter", "table", "check"] },
+        "slot": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "priority": { "enum": ["low", "high"] },
+        "tap": { "anyOf": [{ "const": "open" }, { "type": "object", "additionalProperties": false, "required": ["link"], "properties": { "link": { "$ref": "#/definitions/valueRef" } } }] },
+        "when": { "type": "object", "additionalProperties": false, "required": ["on", "is"], "properties": { "on": { "anyOf": [{ "$ref": "#/definitions/valueRef" }, { "$ref": "#/definitions/count" }] }, "is": { "$ref": "#/definitions/caseIs" } } },
+        "grow": { "const": true },
+        "key": { "type": "string", "pattern": "^[a-z]{1,20}$" },
+        "children": { "type": "array", "minItems": 1, "maxItems": 60, "items": { "$ref": "#/definitions/block" } },
+        "item": { "$ref": "#/definitions/block" },
+        "gap": { "enum": ["none", "xs", "sm", "md", "lg"] },
+        "align": { "enum": ["start", "center", "end", "base"] },
+        "wrap": { "const": true },
+        "columns": { "anyOf": [
+          { "enum": [2, 3, 4] },
+          { "type": "array", "minItems": 2, "maxItems": 6, "items": {
+            "type": "object", "additionalProperties": false, "required": ["header", "value"],
+            "properties": { "header": { "type": "string", "minLength": 1, "maxLength": 30 }, "value": { "$ref": "#/definitions/binding" }, "tone": { "$ref": "#/definitions/tone" }, "priority": { "enum": ["low", "high"] } }
+          } }
+        ] },
+        "items": { "$ref": "#/definitions/listRef" },
+        "limit": { "type": "integer", "minimum": 1, "maximum": 60 },
+        "fill": { "const": true }, "divide": { "const": true },
+        "more": { "type": "string", "minLength": 1, "maxLength": 60 }, "empty": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "time": { "$ref": "#/definitions/valueRef" },
+        "role": { "enum": ["display", "figure", "head", "title", "body", "meta", "kicker"] },
+        "value": { "$ref": "#/definitions/binding" },
+        "parts": { "type": "array", "minItems": 1, "maxItems": 24, "items": { "$ref": "#/definitions/binding" } },
+        "lines": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "tone": { "$ref": "#/definitions/toneSet" },
+        "better": { "enum": ["up", "down"] }, "than": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "name": { "$ref": "#/definitions/binding" }, "picture": { "$ref": "#/definitions/valueRef" }, "size": { "enum": ["sm", "md", "lg"] },
+        "photo": { "enum": ["lake-mcdonald", "sea-of-cloud", "city-blue-hour", "misty-forest", "valley-cloud", "denali"] }, "fit": { "enum": ["square", "wide", "fill"] },
+        "symbol": { "enum": ["mail", "chat", "bell", "star", "heart", "alert", "check", "clock", "calendar", "pin", "sun", "cloud", "rain", "snow", "wind", "train", "car", "bike", "home", "money", "cart", "chart", "code", "link", "person", "people", "doc", "photo", "music", "play"] },
+        "site": { "$ref": "#/definitions/binding" },
+        "label": { "$ref": "#/definitions/binding" }, "labels": { "const": true }, "highlight": { "enum": ["max", "min", "last"] },
+        "max": { "$ref": "#/definitions/binding" }, "style": { "enum": ["bar", "ring"] },
+        "done": { "$ref": "#/definitions/valueRef" },
+        "text": { "$ref": "#/definitions/binding", "description": "A thread's text of each message; a button's verb, fixed words of at most 20 characters." },
+        "at": { "$ref": "#/definitions/valueRef" }, "sender": { "$ref": "#/definitions/binding" }, "media": { "$ref": "#/definitions/binding" },
+        "avatar": { "$ref": "#/definitions/valueRef" }, "clip": { "$ref": "#/definitions/valueRef" }, "link": { "$ref": "#/definitions/valueRef" }, "motion": { "$ref": "#/definitions/binding" }, "duration": { "$ref": "#/definitions/binding" },
+        "pictures": { "type": "object", "additionalProperties": false, "required": ["items", "picture"], "properties": { "items": { "$ref": "#/definitions/listRef" }, "picture": { "$ref": "#/definitions/valueRef" } }, "description": "A thread's message's pictures: the list in the message, and the picture of each of its entries." },
+        "mine": { "anyOf": [{ "$ref": "#/definitions/valueRef" }, { "type": "object", "additionalProperties": false, "required": ["on", "is"], "properties": { "on": { "$ref": "#/definitions/valueRef" }, "is": { "$ref": "#/definitions/caseIs" } } }], "description": "Whether a thread's message is yours: a field of it that is true for yours, or a condition on a field of it." }
+      }
+    },
+    "size": {
+      "type": "object", "additionalProperties": false, "required": ["w", "h"],
+      "properties": { "w": { "type": "integer", "minimum": 2, "maximum": 16 }, "h": { "type": "integer", "minimum": 2, "maximum": 16 } }
+    },
+    "headerLabel": { "type": "string", "minLength": 1, "maxLength": 30, "pattern": "^\\S(.*\\S)?$", "description": "The header's label: what the widget is, in a word or two; may hold placeholders." },
+    "headerSub": { "type": "string", "minLength": 1, "maxLength": 30, "pattern": "^\\S(.*\\S)?$", "description": "The label's context, after a dot: a place, a list; may hold placeholders." },
+    "headerFoot": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^\\S(.*\\S)?$", "description": "A line at the tile's foot; may hold placeholders." },
+    "toneWhen": { "$ref": "#/definitions/condition", "description": "When a tone holds: on a list's item a condition on a field of the item, elsewhere on the block's own value (without field)." },
+    "condition": {
+      "description": "A test, { \"field\": \"<dotted path in the item>\", and exactly one of \"equals\": <value>, \"in\": [<values>], \"above\" or \"below\": <number>, \"contains\": \"<text>\" or [<texts>] (any case; any of them), \"matches\": \"<pattern>\" (with \"flags\"?: \"i\"), \"after\" or \"before\": \"now\" (with \"days\"?: <number>), \"day\": \"today\" or \"tomorrow\", \"weekday\": [\"mon\" ... \"sun\"] }; or exactly one of { \"all\": [<conditions>] }, { \"any\": [<conditions>] }, { \"not\": <condition> }. At most 3 levels and 12 tests in one rule. A time is judged when the task runs, a day in the task's time zone.",
+      "type": "object", "minProperties": 1, "maxProperties": 3, "additionalProperties": false,
+      "properties": {
+        "field": { "$ref": "#/definitions/path" },
+        "equals": {},
+        "in": { "anyOf": [{ "type": "array", "minItems": 1, "maxItems": 20 }, { "$ref": "#/definitions/settingRef" }], "tsType": "unknown[] | SettingRef" },
+        "above": { "type": "number" }, "below": { "type": "number" },
+        "contains": {
+          "anyOf": [
+            { "type": "string", "minLength": 1, "maxLength": 200 },
+            { "type": "array", "minItems": 1, "maxItems": 20, "items": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 200 }, { "$ref": "#/definitions/settingRef" }] } },
+            { "$ref": "#/definitions/settingRef" }
+          ]
+        },
+        "matches": { "type": "string", "minLength": 1, "maxLength": 200, "description": "A pattern: characters, ., classes [a-z], \\d \\w \\s \\b, ^ $, groups, |, * + ? {n,m}; no backreference or lookaround. Case counts unless flags is \"i\"." },
+        "flags": { "const": "i" },
+        "after": { "const": "now" }, "before": { "const": "now" },
+        "days": { "anyOf": [{ "type": "number", "minimum": -366, "maximum": 366 }, { "$ref": "#/definitions/settingRef" }], "tsType": "number | SettingRef", "description": "Moves now by this many days for after or before; negative for the past. Or a number setting." },
+        "day": { "enum": ["today", "tomorrow"] },
+        "weekday": { "type": "array", "minItems": 1, "maxItems": 7, "uniqueItems": true, "tsType": "Array<\"mon\" | \"tue\" | \"wed\" | \"thu\" | \"fri\" | \"sat\" | \"sun\">", "items": { "enum": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] } },
+        "all": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/condition" } },
+        "any": { "type": "array", "minItems": 1, "items": { "$ref": "#/definitions/condition" } },
+        "not": { "$ref": "#/definitions/condition" }
+      }
+    },
+    "tone": {
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "description": "Tones by condition, the first that holds: bad (really wrong), hi (what matters now, in the canvas's accent), good, off (no longer counts).",
+      "properties": { "bad": { "$ref": "#/definitions/toneWhen" }, "hi": { "$ref": "#/definitions/toneWhen" }, "good": { "$ref": "#/definitions/toneWhen" }, "off": { "$ref": "#/definitions/toneWhen" } }
+    },
+    "translation": {
+      "type": "object", "additionalProperties": false, "minProperties": 1,
+      "properties": {
+        "name": { "$ref": "#/definitions/name" },
+        "line": { "$ref": "#/definitions/line" },
+        "taskName": { "$ref": "#/definitions/taskName" },
+        "asks": {
+          "type": "object", "maxProperties": 5, "propertyNames": { "$ref": "#/definitions/askId" },
+          "additionalProperties": { "type": "object", "additionalProperties": false, "required": ["label"], "properties": { "label": { "$ref": "#/definitions/label" } } }
+        },
+        "settings": {
+          "type": "object", "maxProperties": 8, "propertyNames": { "$ref": "#/definitions/askId" },
+          "additionalProperties": {
+            "type": "object", "additionalProperties": false, "minProperties": 1,
+            "properties": {
+              "label": { "$ref": "#/definitions/label" },
+              "pick": { "$ref": "#/definitions/pick" },
+              "options": {
+                "type": "object", "minProperties": 1, "maxProperties": 30, "propertyNames": { "$ref": "#/definitions/optionValue" },
+                "additionalProperties": { "type": "object", "additionalProperties": false, "required": ["label"], "properties": { "label": { "$ref": "#/definitions/label" }, "hint": { "$ref": "#/definitions/hint" } } },
+                "description": "Its options translated, by their values."
+              }
+            }
+          }
+        },
+        "sample": { "$ref": "#/definitions/sample" },
+        "tile": {
+          "type": "object", "additionalProperties": false, "minProperties": 1,
+          "properties": {
+            "label": { "$ref": "#/definitions/headerLabel" }, "sub": { "$ref": "#/definitions/headerSub" }, "foot": { "$ref": "#/definitions/headerFoot" },
+            "aside": { "type": "string", "minLength": 1, "maxLength": 24, "pattern": "^\\S(.*\\S)?$", "description": "The set-aside's verb translated." },
+            "texts": {
+              "type": "object", "minProperties": 1, "maxProperties": 120,
+              "propertyNames": { "type": "string", "maxLength": 200, "pattern": "^(view|detail\\.view|detail\\.open\\.view)(\\.[A-Za-z0-9]+)+$" },
+              "additionalProperties": { "$ref": "#/definitions/fixedText" },
+              "description": "The views' fixed texts translated, each by where it is in the English (view.children.0.value): a fixed text the English has there."
+            }
+          }
+        }
+      }
+    }
+  }
+}

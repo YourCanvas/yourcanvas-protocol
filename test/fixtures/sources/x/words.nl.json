@@ -1,0 +1,10 @@
+{
+  "operations": {
+    "home.list": {
+      "title": "Je tijdlijn bekijken"
+    },
+    "profile.posts": {
+      "title": "De nieuwste posts van een profiel bekijken"
+    }
+  }
+}

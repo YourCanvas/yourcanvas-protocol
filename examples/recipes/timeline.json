@@ -1,0 +1,13 @@
+{ "label": "Releases", "sub": "Your stack", "size": "tall",
+  "view": { "type": "timeline", "items": { "$from": "releases", "path": "items" }, "time": { "$item": "when", "as": "time" }, "fill": true,
+    "item": { "type": "col", "gap": "none", "children": [
+      { "type": "row", "gap": "sm", "children": [
+        { "type": "text", "role": "title", "lines": 2, "grow": true, "value": { "$item": "name" } },
+        { "type": "badge", "value": { "$item": "kind" }, "tone": { "hi": { "field": "kind", "equals": "major" } }, "priority": "low" } ] },
+      { "type": "text", "role": "meta", "lines": 1, "value": { "$item": "note" } } ] } },
+  "sample": { "releases": { "items": [
+    { "name": "Postgres 18.1", "kind": "minor", "when": "2026-12-01T10:00:00Z", "note": "fixes for async I/O" },
+    { "name": "Go 1.26", "kind": "major", "when": "2026-12-03T10:00:00Z", "note": "range-over-func" },
+    { "name": "Node 26.3", "kind": "minor", "when": "2026-12-05T18:00:00Z", "note": "security release" },
+    { "name": "Kubernetes 1.36", "kind": "major", "when": "2026-12-10T10:00:00Z", "note": "in-place resize" },
+    { "name": "pnpm 12.2", "kind": "minor", "when": "2026-12-14T10:00:00Z", "note": "planned" } ] } } }

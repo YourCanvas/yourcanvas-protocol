@@ -1,0 +1,9 @@
+{ "label": "Euro95", "sub": "Utrecht, average", "size": "small",
+  "view": { "type": "col", "gap": "sm", "children": [
+    { "type": "row", "gap": "sm", "align": "base", "wrap": true, "children": [
+      { "type": "text", "role": "figure", "value": { "$from": "fuel", "path": "days", "last": "price", "as": "amount", "currency": "EUR" } },
+      { "type": "delta", "value": { "$from": "fuel", "path": "change", "as": "amount", "currency": "EUR" }, "better": "down", "than": "this week", "priority": "low" } ] },
+    { "type": "spark", "items": { "$from": "fuel", "path": "days" }, "value": { "$item": "price", "as": "amount", "currency": "EUR" }, "grow": true } ] },
+  "sample": { "fuel": { "change": -0.03, "days": [
+    { "price": 2.01 }, { "price": 2.00 }, { "price": 2.01 }, { "price": 1.99 }, { "price": 1.98 }, { "price": 1.99 }, { "price": 1.97 },
+    { "price": 1.98 }, { "price": 1.96 }, { "price": 1.97 }, { "price": 1.95 }, { "price": 1.96 }, { "price": 1.94 }, { "price": 1.94 } ] } } }

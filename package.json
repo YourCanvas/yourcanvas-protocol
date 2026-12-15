@@ -1,0 +1,243 @@
+{
+  "name": "@yourcanvas/protocol",
+  "version": "0.1.145",
+  "description": "The formats and contracts the Your Canvas repos share.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "packageManager": "pnpm@12.21.0",
+  "files": [
+    "dist",
+    "src/view/view.css",
+    "contracts",
+    "format",
+    "data",
+    "examples/options",
+    "examples/recipes",
+    "examples/steps",
+    "examples/tiles",
+    "LICENSE",
+    "README.md"
+  ],
+  "bin": {
+    "yourcanvas-comments": "./dist/comments-tool.js"
+  },
+  "exports": {
+    "./canonical": {
+      "types": "./dist/canonical.d.ts",
+      "default": "./dist/canonical.js"
+    },
+    "./signing": {
+      "types": "./dist/signing.d.ts",
+      "default": "./dist/signing.js"
+    },
+    "./der": {
+      "types": "./dist/der.d.ts",
+      "default": "./dist/der.js"
+    },
+    "./approval": {
+      "types": "./dist/approval.d.ts",
+      "default": "./dist/approval.js"
+    },
+    "./bundle": {
+      "types": "./dist/bundle.d.ts",
+      "default": "./dist/bundle.js"
+    },
+    "./bundle/tool": "./dist/bundle-tool.js",
+    "./release": {
+      "types": "./dist/release.d.ts",
+      "default": "./dist/release.js"
+    },
+    "./sync": {
+      "types": "./dist/sync.d.ts",
+      "default": "./dist/sync.js"
+    },
+    "./connect": {
+      "types": "./dist/connect.d.ts",
+      "default": "./dist/connect.js"
+    },
+    "./sealed": {
+      "types": "./dist/sealed.d.ts",
+      "default": "./dist/sealed.js"
+    },
+    "./memory": {
+      "types": "./dist/memory.d.ts",
+      "default": "./dist/memory.js"
+    },
+    "./socket-folder": {
+      "types": "./dist/socket-folder.d.ts",
+      "default": "./dist/socket-folder.js"
+    },
+    "./diagnosis": {
+      "types": "./dist/diagnosis.d.ts",
+      "default": "./dist/diagnosis.js"
+    },
+    "./not-internet": {
+      "types": "./dist/not-internet.d.ts",
+      "default": "./dist/not-internet.js"
+    },
+    "./contracts/openapi.json": "./contracts/openapi.json",
+    "./contracts/interface.json": "./contracts/interface.json",
+    "./contracts/task.schema.json": "./contracts/task.schema.json",
+    "./contracts/widget.schema.json": "./contracts/widget.schema.json",
+    "./contracts/canvas.schema.json": "./contracts/canvas.schema.json",
+    "./contracts/codes.json": "./contracts/codes.json",
+    "./contracts/connection-engine": {
+      "types": "./dist/contracts/connection-engine.d.ts",
+      "default": "./dist/contracts/connection-engine.js"
+    },
+    "./contracts/assistant-engine": {
+      "types": "./dist/contracts/assistant-engine.d.ts",
+      "default": "./dist/contracts/assistant-engine.js"
+    },
+    "./contracts/task": {
+      "types": "./dist/contracts/task.d.ts",
+      "default": "./dist/contracts/task.js"
+    },
+    "./contracts/widget": {
+      "types": "./dist/contracts/widget.d.ts",
+      "default": "./dist/contracts/widget.js"
+    },
+    "./contracts/canvas": {
+      "types": "./dist/contracts/canvas.d.ts",
+      "default": "./dist/contracts/canvas.js"
+    },
+    "./codes": {
+      "types": "./dist/contracts/codes.d.ts",
+      "default": "./dist/contracts/codes.js"
+    },
+    "./format": {
+      "types": "./dist/format/load.d.ts",
+      "default": "./dist/format/load.js"
+    },
+    "./format/rules": {
+      "types": "./dist/format/rules.d.ts",
+      "default": "./dist/format/rules.js"
+    },
+    "./format/interfaces": {
+      "types": "./dist/format/interfaces.d.ts",
+      "default": "./dist/format/interfaces.js"
+    },
+    "./format/templates": {
+      "types": "./dist/format/templates.d.ts",
+      "default": "./dist/format/templates.js"
+    },
+    "./format/types": {
+      "types": "./dist/format/types.d.ts",
+      "default": "./dist/format/types.js"
+    },
+    "./format/words": {
+      "types": "./dist/format/words.d.ts",
+      "default": "./dist/format/words.js"
+    },
+    "./format/origins": {
+      "types": "./dist/format/origins.d.ts",
+      "default": "./dist/format/origins.js"
+    },
+    "./format/conversions": {
+      "types": "./dist/format/conversions.d.ts",
+      "default": "./dist/format/conversions.js"
+    },
+    "./format/pick": {
+      "types": "./dist/format/pick.d.ts",
+      "default": "./dist/format/pick.js"
+    },
+    "./format/package.schema.json": "./format/package.schema.json",
+    "./format/README.md": "./format/README.md",
+    "./widget": {
+      "types": "./dist/widget/widgets.d.ts",
+      "default": "./dist/widget/widgets.js"
+    },
+    "./widget/guide": {
+      "types": "./dist/widget/guide.d.ts",
+      "default": "./dist/widget/guide.js"
+    },
+    "./widget/gallery": {
+      "types": "./dist/widget/gallery.d.ts",
+      "default": "./dist/widget/gallery.js"
+    },
+    "./widget/format": {
+      "types": "./dist/widget/format.d.ts",
+      "default": "./dist/widget/format.js"
+    },
+    "./widget/tasks": {
+      "types": "./dist/widget/tasks.d.ts",
+      "default": "./dist/widget/tasks.js"
+    },
+    "./widget/steps": {
+      "types": "./dist/widget/steps.d.ts",
+      "default": "./dist/widget/steps.js"
+    },
+    "./widget/tiles": {
+      "types": "./dist/widget/tiles.d.ts",
+      "default": "./dist/widget/tiles.js"
+    },
+    "./widget/grid": {
+      "types": "./dist/widget/grid.d.ts",
+      "default": "./dist/widget/grid.js"
+    },
+    "./widget/rrule": {
+      "types": "./dist/widget/rrule.d.ts",
+      "default": "./dist/widget/rrule.js"
+    },
+    "./widget/errors": {
+      "types": "./dist/widget/errors.d.ts",
+      "default": "./dist/widget/errors.js"
+    },
+    "./widget/cases": {
+      "types": "./dist/widget/cases.d.ts",
+      "default": "./dist/widget/cases.js"
+    },
+    "./widget/settings": {
+      "types": "./dist/widget/settings.d.ts",
+      "default": "./dist/widget/settings.js"
+    },
+    "./widget/update": {
+      "types": "./dist/widget/update.d.ts",
+      "default": "./dist/widget/update.js"
+    },
+    "./widget/lists": {
+      "types": "./dist/widget/lists.d.ts",
+      "default": "./dist/widget/lists.js"
+    },
+    "./widget/values": {
+      "types": "./dist/widget/values.d.ts",
+      "default": "./dist/widget/values.js"
+    },
+    "./widget/blocks": {
+      "types": "./dist/widget/blocks.d.ts",
+      "default": "./dist/widget/blocks.js"
+    },
+    "./widget/resolve": {
+      "types": "./dist/widget/resolve.d.ts",
+      "default": "./dist/widget/resolve.js"
+    },
+    "./widget/recipes": {
+      "types": "./dist/widget/recipes.d.ts",
+      "default": "./dist/widget/recipes.js"
+    },
+    "./view": {
+      "types": "./dist/view/render.d.ts",
+      "default": "./dist/view/render.js"
+    },
+    "./view.css": "./src/view/view.css"
+  },
+  "scripts": {
+    "build": "node tools/build.ts",
+    "types": "node tools/types.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.check.json && tsc --noEmit -p tsconfig.dom.json",
+    "test": "node --test 'test/*.test.ts'",
+    "lint": "node src/comments-tool.ts",
+    "tag": "node tools/tag.ts"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "json-schema-to-typescript": "16.0.0",
+    "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "ajv": "8.20.0"
+  }
+}

@@ -1,0 +1,158 @@
+{
+  "id": "quakes.list",
+  "title": "Earthquakes in and around the Netherlands",
+  "description": "The newest earthquakes in and around the Netherlands (from the Belgian and German border regions to the North Sea coast), newest first: when, where, how strong and how deep. Small quakes in Groningen are included. From the EMSC (European-Mediterranean Seismological Centre).",
+  "effect": "read",
+  "sends": "Nothing of yours: the engine asks the EMSC's SeismicPortal (www.seismicportal.eu) for the region's quakes, and it sees your internet address.",
+  "input": {
+    "type": "object",
+    "properties": {
+      "minMagnitude": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 10,
+        "description": "Only quakes at least this strong; all of them unless given."
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 20,
+        "description": "At most this many; twenty unless given."
+      }
+    },
+    "additionalProperties": false
+  },
+  "output": {
+    "type": "object",
+    "properties": {
+      "quakes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "The EMSC's id of the quake."
+            },
+            "at": {
+              "type": "string",
+              "format": "date-time",
+              "description": "When it happened."
+            },
+            "magnitude": {
+              "type": "number",
+              "description": "Its magnitude."
+            },
+            "magnitudeType": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "Which magnitude, such as ml (local)."
+            },
+            "region": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The region's name, in capitals, such as NETHERLANDS."
+            },
+            "latitude": {
+              "type": "number",
+              "description": "Latitude in degrees, north positive."
+            },
+            "longitude": {
+              "type": "number",
+              "description": "Longitude in degrees, east positive."
+            },
+            "depth": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "description": "Depth in kilometres."
+            }
+          },
+          "required": [
+            "id",
+            "at",
+            "magnitude",
+            "magnitudeType",
+            "region",
+            "latitude",
+            "longitude",
+            "depth"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "quakes"
+    ],
+    "additionalProperties": false
+  },
+  "steps": [
+    {
+      "fetch": "/fdsnws/event/1/query",
+      "query": {
+        "format": "json",
+        "minlat": "50.5",
+        "maxlat": "54",
+        "minlon": "2.5",
+        "maxlon": "7.5",
+        "orderby": "time",
+        "limit": "20",
+        "minmag": "{input.minMagnitude}"
+      },
+      "body": "json"
+    },
+    {
+      "extract": {
+        "quakes": {
+          "path": "features",
+          "each": {
+            "id": {
+              "path": "properties.unid",
+              "type": "text"
+            },
+            "at": {
+              "path": "properties.time",
+              "type": "date"
+            },
+            "magnitude": {
+              "path": "properties.mag",
+              "type": "number"
+            },
+            "magnitudeType": {
+              "path": "properties.magtype",
+              "type": "text",
+              "default": null
+            },
+            "region": {
+              "path": "properties.flynn_region",
+              "type": "text",
+              "default": null
+            },
+            "latitude": {
+              "path": "properties.lat",
+              "type": "number"
+            },
+            "longitude": {
+              "path": "properties.lon",
+              "type": "number"
+            },
+            "depth": {
+              "path": "properties.depth",
+              "type": "number",
+              "default": null
+            }
+          }
+        }
+      },
+      "as": "quakes"
+    }
+  ],
+  "returns": "quakes",
+  "limit": "{input.limit}"
+}

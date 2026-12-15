@@ -1,0 +1,18 @@
+{
+  "id": "parliament",
+  "name": "Tweede Kamer",
+  "category": "government",
+  "kind": "open",
+  "countries": ["NL"],
+  "operationOrigins": [
+    "https://gegevensmagazijn.tweedekamer.nl"
+  ],
+  "credit": {
+    "text": "Open data of the Tweede Kamer der Staten-Generaal",
+    "licence": "https://creativecommons.org/publicdomain/zero/1.0/"
+  },
+  "pacing": {
+    "minIntervalMs": 2000,
+    "minRefetchMs": 900000
+  }
+}

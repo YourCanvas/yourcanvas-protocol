@@ -1,0 +1,10 @@
+{
+  "id": "places",
+  "name": "Places",
+  "category": "tools",
+  "kind": "open",
+  "operationOrigins": ["https://photon.komoot.io"],
+  "contact": "https://yourcanvas.ai",
+  "credit": { "text": "Places © OpenStreetMap contributors, found with Photon by komoot", "licence": "https://www.openstreetmap.org/copyright" },
+  "pacing": { "minIntervalMs": 1000, "minRefetchMs": 86400000 }
+}

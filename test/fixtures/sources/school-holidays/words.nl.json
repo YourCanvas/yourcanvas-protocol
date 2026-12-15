@@ -1,0 +1,9 @@
+{
+  "name": "Schoolvakanties",
+  "operations": {
+    "holidays.list": {
+      "title": "Schoolvakanties per schooljaar",
+      "sends": "Niets van jou: yourcanvas vraagt Rijksoverheid.nl (opendata.rijksoverheid.nl) om de landelijke lijst, en die ziet je internetadres."
+    }
+  }
+}

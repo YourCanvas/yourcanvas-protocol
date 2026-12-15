@@ -1,0 +1,1731 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Your Canvas connection engine: the client protocol",
+    "description": "For the devices on the key list. Every request except health and static files is signed: the device signs the RFC 8785 canonical JSON of {method, path (with its query, as sent), body (SHA-256 of the body bytes, lowercase hex), time (milliseconds since 1970), nonce (a one-time number), device (its id)} with its Ed25519 key, and sends the fields and the signature (base64url) in the yce-* headers. The engine refuses a time more than two minutes from its clock and a nonce it has seen. Each signed request also says the protocol number in the yce-protocol header, outside the signed fields (`PROTOCOL` in @yourcanvas/protocol/signing); the engine refuses a number outside the range it reads (`OLDEST_PROTOCOL` to `PROTOCOL`), or none, with the code `protocol differs` (409), the key list too. The supervisor's own routes at the front door are in `x-supervisor`. `info.version` is filled in from the engine's package.json when the document is served. The engine answers only to a Host header that names where it listens (or one its operator named at start with --allow-host), on every path, /mcp included; any other is refused (421). The engine listens on the port it is given; use paths relative to wherever you reached it. MCP for assistants is served on /mcp (Streamable HTTP) with a run token as a bearer; it is not part of this document. The engine keeps no devices of its own: the host (the supervisor) gives it the keys that hold now, with PUT /host/devices, and the engine keeps that key list in memory only. Until the first key list after its start, every signed route but PUT /host/devices is refused (503). A device on it is a person's (`person`) or an engine (`engine`: the assistant engine, as `assistant-engine`). The host signs its own requests as device `host` with the host key, the one key the engine trusts from its start (`--host-key`); it alone may use the operations marked `x-host`, and it may use the operations marked `x-engine` as an engine may, except those marked `x-engine-only`. An engine may use only the operations marked `x-engine`; every other one refuses it (403), and it never approves. An operation marked `x-engine-only` is for an engine alone, and refuses a person's device (403)."
+  },
+  "security": [{ "deviceSignature": [] }],
+  "paths": {
+    "/openapi.json": {
+      "get": {
+        "summary": "This document.",
+        "security": [],
+        "responses": { "200": { "description": "The OpenAPI document.", "content": { "application/json": {} } } }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Whether the engine runs: its version, when it started and whether its store is open. Nothing about devices, accounts or the log.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "The engine runs.",
+            "content": { "application/json": { "schema": {
+              "type": "object",
+              "required": ["version", "startedAt", "store"],
+              "properties": {
+                "version": { "type": "string", "description": "The engine's version, from its package.json." },
+                "startedAt": { "type": "string", "format": "date-time" },
+                "store": { "enum": ["open", "closed"] }
+              }
+            } } }
+          }
+        }
+      }
+    },
+    "/host/devices": {
+      "put": {
+        "x-host": true,
+        "summary": "The key list: every key that holds now, from the host, signed with the host key. Always the whole list, never a change; it replaces the one before. Each id and each key is on it once, and no id is `host`; a list that breaks that is refused (400) and the one before holds.",
+        "description": "Only the host sends it; the engine keeps it in memory only, so after a restart it waits for the next one. Each new list ends at once what a device no longer on it had open: its event stream, its sign-in views and their unused links; a request of it that comes after is refused (401). The answer says how many key lists the engine took since its start, this one included, so that the host sees a list it did not send.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/KeyListEntry" } } } } },
+        "responses": {
+          "200": { "description": "The list is taken.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/KeyListTaken" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/catalogue": {
+      "get": {
+        "x-engine": true,
+        "summary": "The catalogue: every source a person may add, whether it is added, and what each can do; where the catalogue came from, and how its last refresh went.",
+        "description": "An engine starts with no sources. Listing the catalogue also replaces each added source whose catalogue copy differs (then a `source updated` event): its own reads keep their switch, a read an assistant built on it goes off, a read it newly brings is off for the accounts there are, and a test at an earlier digest no longer counts (GET /operations). From the gallery, listing also asks the home server for a newer bundle, without waiting for it: a `catalogue changed` event says when to list again. A source the gallery withdrew is not in it. An engine device reads it too, for an assistant to search: always in English (its `language` is not used), and its listing neither asks for a newer bundle nor replaces a source. Adding and removing a source stay a person's.",
+        "parameters": [{ "$ref": "#/components/parameters/language" }],
+        "responses": {
+          "200": { "description": "The catalogue.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Catalogue" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/packages": {
+      "get": {
+        "summary": "The packages (sources and their operations) a person added; a withdrawn one last, with `withdrawn`.",
+        "parameters": [{ "$ref": "#/components/parameters/language" }],
+        "responses": {
+          "200": { "description": "The packages.", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Package" } } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      },
+      "post": {
+        "summary": "Add a source from the catalogue, at once: listed, offered and usable from now on. Also a `source added` event.",
+        "description": "An MCP server of the catalogue (its `servers`) is refused, 409 `source is an mcp server`: it is added with `POST /mcp-servers`.",
+        "parameters": [{ "$ref": "#/components/parameters/language" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SourceRequest" } } } },
+        "responses": {
+          "201": { "description": "The package.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Package" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/packages/shared": {
+      "post": {
+        "x-engine": true,
+        "summary": "Look at a source someone shared, from its file or from an https address, before importing it: what it is, every address it may reach, what it reads and does. Nothing is kept.",
+        "description": "The file is one source as the gallery's bundle holds one (`readShared` of @yourcanvas/protocol/bundle), checked by the bundle's own checks; it is not reviewed by Your Canvas. An address is read once by the fetcher (https, internet addresses only, at most 2 MB). Refused as `shared source refused`, `shared source newer` or `shared source unreachable`. An engine device gives a file only, never an address: the assistant engine looks whether a source its assistant wrote is imported (`have` \"same\"); it imports nothing.",
+        "parameters": [{ "$ref": "#/components/parameters/language" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SharedRequest" } } } },
+        "responses": {
+          "200": { "description": "The shared source as it would be imported.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SharedSource" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/packages/import": {
+      "post": {
+        "summary": "Import a source someone shared, from its file (as POST /packages/shared gave it), at once: added as `imported.` and its id, marked `imported`. Also a `source added` event; importing a different copy of one imported before replaces it, as `source updated`.",
+        "description": "Checked again as POST /packages/shared checks it. A copy the same as the one imported changes nothing. Replacing keeps each read's switch, a new read is off, and an action that changed is back on Ask first.",
+        "parameters": [{ "$ref": "#/components/parameters/language" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["file"], "properties": { "file": { "type": "string", "description": "The shared file's text." } } } } } },
+        "responses": {
+          "201": { "description": "The package.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Package" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/packages/{id}": {
+      "delete": {
+        "summary": "Remove a source, at once, with every account of it as DELETE /accounts/{id} removes one. Also a `source removed` event.",
+        "description": "Refused (409) while an action runs on one of its accounts. A run on one of them that is going on ends with a refusal that says the source was removed.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "responses": {
+          "200": { "description": "The source and the accounts removed with it.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SourceRemoved" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/accounts": {
+      "get": {
+        "x-engine": true,
+        "summary": "All accounts, each with its session state.",
+        "parameters": [{ "$ref": "#/components/parameters/language" }],
+        "responses": {
+          "200": { "description": "The accounts.", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Account" } } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      },
+      "post": {
+        "summary": "Add a connection of an open source. Its settings are fixed: another value is another connection.",
+        "description": "An account of a source with an account is not added here (400): its first sign-in adds it (POST /sign-ins).",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AccountRequest" } } } },
+        "responses": {
+          "201": { "description": "The account.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Account" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/accounts/{id}": {
+      "delete": {
+        "summary": "Remove an account: its session state, read switches and tests, open sign-in and browser, its profile, and its saved login on the host. Also an `account removed` event.",
+        "description": "Refused (409) while an action runs on it; an action of it waiting for approval fails. A run on it that is going on ends with a refusal that says the account was removed.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "responses": {
+          "200": { "description": "The account removed, and its source.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AccountRemoved" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/accounts/{id}/version": {
+      "put": {
+        "summary": "Switch an account of a source with versions to Via browser or Via MCP.",
+        "description": "Refused (409, version busy) while an action on the account runs. Actions waiting for approval are cancelled. Read switches and standing permissions stay. Test results are cleared and a running Test all stops. Reads and actions the new version lacks are held: listed, never in on, refused with only via browser. The other version's sign-in is kept.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["version"], "additionalProperties": false, "properties": { "version": { "enum": ["browser", "mcp"] } } } } } },
+        "responses": {
+          "200": { "description": "The account, in its version now.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Account" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/accounts/{id}/pacing": {
+      "put": {
+        "summary": "Set how long the engine waits between two runs on an account, and how often it may act on it: the person's own settings, or back to its source's.",
+        "description": "Only an account of a source with an account has one (400 for a connection of an open source). Give one or more; each holds from the next run or ask on, and stays through a change of the source. `minIntervalMs` from 500 to 10000, counted between the starts of two runs. `actionsPerDay` from 0 to 100 (0: no limit), counted as the source's `pacing.actionsPerDay`. `minActionIntervalMs` from 0 to 3600000 (0: no wait), counted as the source's `pacing.minActionIntervalMs`. Each a whole number (else 400), or `null` to go back to the source's own. After a run that met a robot check the engine waits longer all the same: twice as long after each, up to a minute, until a run meets none.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "minProperties": 1, "properties": {
+          "minIntervalMs": { "type": ["integer", "null"], "minimum": 500, "maximum": 10000 },
+          "actionsPerDay": { "type": ["integer", "null"], "minimum": 0, "maximum": 100, "description": "At most this many actions in any 24 hours; 0: no limit." },
+          "minActionIntervalMs": { "type": ["integer", "null"], "minimum": 0, "maximum": 3600000, "description": "The shortest time from one acting click to the next, in milliseconds; 0: no wait." }
+        } } } } },
+        "responses": {
+          "200": { "description": "The account, with its pacing now.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Account" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/accounts/{id}/read-questions": {
+      "put": {
+        "summary": "Allow or stop the engine's yes to an MCP server's plain yes-or-no question during a read of this account.",
+        "description": "Only an account that reads through an MCP server has it (an MCP server's account, or one Via MCP; else 400). A plain question is a form elicitation of no fields, or one marked a confirmation whose one choice allows once (MCP's multi-round `isConfirmation`). With `allowed` true the engine answers each such question of a read on this account with that yes, once each time, never an always choice; with false it declines, and the read fails `mcp asks`. Each holds from the next question on. A question with fields still fails a read (`mcp elicitation`); an action's questions are answered as before, from its approval or by the person.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["allowed"], "additionalProperties": false, "properties": {
+          "allowed": { "type": "boolean" }
+        } } } } },
+        "responses": {
+          "200": { "description": "The account, with its readQuestions now.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Account" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/sign-ins": {
+      "post": {
+        "summary": "Add an account by signing in: a new browser opens plain at the source's login address, with nothing automated attached, for the person to sign in through the view.",
+        "description": "The account is written only when this sign-in ends signed in: named with the text the source's account check reads on the page (its `account` field, `after` and `before` applied, trimmed), with these settings, which never change afterwards. Until then it is in no list, and the sign-in has no `account`; one that ends otherwise leaves nothing, its browser's profile removed. The same account with the same settings there already ends `refused` with the reason \"This account, with these settings, is already there.\", its new profile removed. Settings that do not fit the source, and an open source, are refused (400) before any browser opens. It has no guided fill: nothing can be saved for an account not written yet. Then as POST /accounts/{id}/sign-in.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["source"], "properties": { "source": { "type": "string", "description": "The id of the source." }, "settings": { "type": "object" } } } } } },
+        "responses": {
+          "201": { "description": "The sign-in, open.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SignIn" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/accounts/{id}/sign-in": {
+      "post": {
+        "summary": "Sign in again to an account: its browser opens plain at the source's login address, with nothing automated attached, for the person to sign in through the view.",
+        "description": "A connection of an open source has no sign-in (400). Then get a view link (POST /sign-ins/{id}/view). The check refuses a page that shows another account than the account's name. The sign-in ends at \"I am signed in\" (POST /sign-ins/{id}/done), when the person closes that browser or its time runs out (both checked as well), or with DELETE. Its states also come as `sign-in state` events.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "responses": {
+          "201": { "description": "The sign-in, open.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SignIn" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/accounts/{id}/verify": {
+      "post": {
+        "summary": "Verify an IMAP account's saved host credentials via an IMAP NOOP through the host bridge and mark its session signed-in.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "responses": {
+          "200": { "description": "The account's updated session.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Session" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/sign-ins/{id}": {
+      "get": {
+        "summary": "A sign-in and how it stands.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "responses": {
+          "200": { "description": "The sign-in.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SignIn" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      },
+      "delete": {
+        "summary": "Cancel an open sign-in: its browser closes, nothing is checked.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "responses": {
+          "200": { "description": "The sign-in, cancelled.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SignIn" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/sign-ins/{id}/fill": {
+      "post": {
+        "summary": "The guided fill: type the account's saved username or password into the field the person focused in the sign-in browser.",
+        "description": "The saved logins are the host's, kept by the supervisor, never the engine's: the engine asks the host for that one field, and the host gives it only shortly after its front door passed on a person's signed request to fill it in for that account, once per request. So send it through the front door, and name the account in the body: the front door reads it there, under the signature. The engine types it as key events on that browser's display. It is never sent to a client, put on a clipboard, logged or kept. A saved password is filled in at most once until the account is signed in again, or another one is saved. It is typed only while the browser's page, in the tab that has the keyboard, is on the site of the source's login.url or on its loginOrigins, checked just before the keys go. 409 when the sign-in is for another account, when the password was filled in once already, when the host gave nothing, or when the page is another (or not known yet); 404 when nothing is saved for that field; 503 when the host's saved logins cannot be reached.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["field", "account"], "properties": { "field": { "enum": ["username", "password"] }, "account": { "type": "string", "description": "The id of the sign-in's account." } } } } } },
+        "responses": {
+          "200": { "description": "The sign-in, still open.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SignIn" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/sign-ins/{id}/paste": {
+      "post": {
+        "summary": "A paste in the view: type the text the person pasted into the field they focused in the sign-in browser.",
+        "description": "The engine types it as key events on that browser's display, as the guided fill does; nothing goes onto that display's clipboard, and the text is not logged. One line of at most 1000 characters: a line break at the end is left out, any other is refused, since Enter would send the form.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["text"], "properties": { "text": { "type": "string", "minLength": 1 } } } } } },
+        "responses": {
+          "200": { "description": "The sign-in, still open.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SignIn" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/sign-ins/{id}/done": {
+      "post": {
+        "summary": "\"I am signed in\": the sign-in browser closes from the keyboard, the profile reopens under automation, and the account is checked once.",
+        "description": "Answers when the check is done: `signed in`, `refused` (the site shows another account) or `failed`, with the reason as a code.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "responses": {
+          "200": { "description": "The sign-in, ended.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SignIn" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/sign-ins/{id}/view": {
+      "post": {
+        "summary": "A one-time link to the view of an open sign-in's browser; 409 once it has ended.",
+        "description": "Open a WebSocket on `socket`, on the engine's own address, within a minute, from a page of the engine's origin or from a client that sends no Origin. It carries the display's VNC stream (subprotocol `binary`); /view/view.js shows it with noVNC. The link works once, for the device that asked, and its view ends when that device leaves the key list.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "responses": {
+          "200": { "description": "The link.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ViewLink" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/view/{file+}": {
+      "get": {
+        "summary": "The view's static files: view.js (it exports openView), and noVNC's core/ and vendor/ under novnc/. `file+` is the rest of the path.",
+        "description": "openView(root, { socket, paste, pasteWithin, onChange }) draws the display's screen in `root` and nothing else of its own: the client draws every control around it. With `paste`, Cmd+V or Ctrl+V in `root` or `pasteWithin` hands the person's clipboard text to `paste`, which makes the signed POST /sign-ins/{id}/paste. `onChange` hears, as codes for the client to word: `{ state: \"connected\", width, height }` (the display's size in pixels), `{ state: \"closed\" }`, `{ problem: \"nothing to paste\" }` and `{ problem: \"paste failed\", error }`. It returns `{ rfb, focus(), say(text, problem), close() }`: `focus` gives the keyboard back to the screen after a button of the client.",
+        "security": [],
+        "parameters": [{ "name": "file+", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "The file.", "content": { "text/javascript": {} } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/events": {
+      "get": {
+        "x-engine": true,
+        "summary": "The event stream, as server-sent events. Read it with a signed fetch, not EventSource.",
+        "description": "Each event has an `event:` line with its type and a `data:` line with JSON. The types and their data are in `x-events`. Lines starting with `:` keep the stream open and carry nothing.",
+        "responses": {
+          "200": { "description": "The stream, until the client goes away or the device leaves the key list.", "content": { "text/event-stream": { "schema": { "type": "string" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/operations": {
+      "get": {
+        "x-engine": true,
+        "summary": "Every operation of every package, with its digest and the accounts it is switched on for; for a read its last test per account at this digest, for an action the accounts it runs on without asking and its last status per account at this digest.",
+        "parameters": [{ "$ref": "#/components/parameters/language" }],
+        "responses": {
+          "200": { "description": "The operations.", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Operation" } } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/accounts/{id}/operations/{operation}": {
+      "put": {
+        "summary": "Switch a read or an action on or off for one account, and set an action to Ask first or Without asking: the person's switch. Also a `read switched` event, when it changed.",
+        "description": "A new account has its source's reads and actions on; every action starts on Ask first (`ask`). Switching off and Ask first are always allowed. While a read or an action is off, an assistant is not offered it on this account and is refused it (an action with 409 `action off`), and an assistant's action that has not clicked yet ends failed before its click; a person's own ask (POST /actions) is not switched. `mode` is an action's only (400 on a read). Without asking (`free`) needs a standing grant: `fields` exactly as GET /accounts/{id}/operations/{operation}/grant gave them, made no longer ago than the approval expiry (Settings), and `signature`, this device's Ed25519 over their UTF-8 bytes; anything else is refused (403 `grant refused`). On it, an assistant's ask runs at once, without an approval, logged as `action auto-approved`. The engine checks the grant again when an assistant asks and right before the click (the device that signed it still on the key list, the engine, the account and its name, the action's digest, the switch on); one that no longer holds counts as Ask first, and the action waits for an approval or, past the ask, ends failed before its click. A changed action (another digest) goes back to Ask first; switching an action off keeps its mode. Not for an MCP server's account (its tools have their own switch, PUT /mcp-servers/{id}/tools/{tool}) nor a connection without an account, which has no action (400).",
+        "parameters": [
+          { "$ref": "#/components/parameters/id" },
+          { "name": "operation", "in": "path", "required": true, "schema": { "type": "string" }, "description": "The read's or action's id, as GET /operations gives it." }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SwitchRequest" } } } },
+        "responses": {
+          "200": { "description": "The switch for this account now: a read's with its last test at its current digest, an action's with its mode and last status at its current digest.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReadSwitch" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/accounts/{id}/operations/{operation}/warm": {
+      "post": {
+        "x-engine": true,
+        "x-engine-only": true,
+        "summary": "A person opened a widget that reads this account: its browser starts now, and loads the page this read starts from with this input, so the read the person asks for next starts warm. Nothing is read, and the answer comes at once.",
+        "description": "Only for a read switched on for the account, in a source with a browser; for any other account or read it does nothing. While the site has asked for a robot check since the last run, the browser starts but loads no page.",
+        "parameters": [
+          { "$ref": "#/components/parameters/id" },
+          { "name": "operation", "in": "path", "required": true, "schema": { "type": "string" }, "description": "The read's id, as GET /operations gives it." }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "properties": { "input": { "type": "object", "description": "The read's input, as a run would give it." } } } } } },
+        "responses": {
+          "202": { "description": "Started, or nothing to do.", "content": { "application/json": { "schema": { "type": "object" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/accounts/{id}/operations/{operation}/grant": {
+      "get": {
+        "summary": "The fields a device signs to put an action on Without asking for one account: a standing grant (StandingGrantFields of @yourcanvas/protocol/approval), as RFC 8785 canonical JSON, made now.",
+        "description": "Show them with `displayStandingGrant` before signing, then send them with the signature in PUT /accounts/{id}/operations/{operation} with `mode: \"free\"`. Refused for a read, an MCP server's account and a connection without an account (400).",
+        "parameters": [
+          { "$ref": "#/components/parameters/id" },
+          { "name": "operation", "in": "path", "required": true, "schema": { "type": "string" }, "description": "The action's id, as GET /operations gives it." }
+        ],
+        "responses": {
+          "200": { "description": "The fields to sign.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/StandingGrant" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/tryouts": {
+      "post": {
+        "summary": "Test a read on one account: it runs once, and how it went is kept as the read's last test on that account, at the digest it ran at, failed ones too. It never switches the read on or off.",
+        "description": "With `lookup` it is a lookup for a form on the device (a place by its name), not a test: the read runs once as a test does, keeps nothing (the read's last test stays as it was) and is logged as `read looked up`.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TryOutRequest" } } } },
+        "responses": {
+          "200": { "description": "The read's result and the test as GET /operations lists it; a lookup's result only.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TryOut" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/accounts/{id}/test-all": {
+      "post": {
+        "summary": "Test all: test each of the source's own reads on this account, one after another, in the engine. Answers at once with the plan; each read's outcome comes as a `test all` event, and as GET gives it.",
+        "description": "The reads that give another read a value (format/README.md, \"Test input\") run first. Each runs as POST /tryouts does: a verified or failed read keeps that as its last test, also a `run finished` event; the other outcomes keep nothing. A read with a required input and no test block `needs-a-value`; one whose read it takes a value from did not verify is `skipped`; one whose value is not there (an empty inbox) has `nothing-to-test-with`. One failed read does not stop the others, but a signed-out account, a robot check, another account, or the account or source removed or withdrawn stops the rest at once: `not-run` with that reason. A value one read gives another stays in the engine. Refused (409, `test all running`) while one runs for this account.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "responses": {
+          "202": { "description": "The plan: each read in the order it runs.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TestAll" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      },
+      "get": {
+        "summary": "The account's Test all as it stands, or its last one since the engine started (`none` when there was none). Kept in memory only.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "responses": {
+          "200": { "description": "The Test all.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TestAll" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      },
+      "delete": {
+        "summary": "Stop the account's Test all: aborts the read that runs, marks the rest `not-run` (reason `stopped`), and sets `stopping` until it ends. A Test all that ended already stays as it was.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "responses": {
+          "200": { "description": "The Test all.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TestAll" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/test-reads": {
+      "post": {
+        "x-engine": true,
+        "x-engine-only": true,
+        "summary": "A test read for an assistant that fixes a source: one read on an account of an added source, its own or a draft of one, shown by its shape, never its content.",
+        "description": "The assistant engine's alone, for its assistant in a conversation. The account's source is added already (imported or from the gallery), so its addresses are the person's: the read reaches only them, through the address filter. Reads only: GET, HEAD and OPTIONS, the source's own request list not used; paced as reads are, with the same wait after a robot check. A draft is one read as `operations/<id>.json` of that source holds one, checked with the source as it is; it is never kept. Nothing of what was read leaves the engine: the output's shape (types, lengths, counts), the page's elements with their text stripped, and the addresses the page asked for that the source does not list. Logged as `read` by the engine, never kept as a test.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TestReadRequest" } } } },
+        "responses": {
+          "200": { "description": "How the read went, by its shape.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TestRead" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/actions": {
+      "post": {
+        "summary": "Ask for an action, as a person: the Test of an action on the account's page. It does not run: it waits for a device's approval until its expiry.",
+        "description": "A person's own ask: also while the action is switched off for the account, and never run on a standing grant (Without asking), so it always waits for its approval, which the device asking gives at once. Its outcome is the action's last status on the account (GET /operations), as an assistant's is. An assistant asks with `ask_action` (MCP), which is switched and may run on a grant.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ActionRequest" } } } },
+        "responses": {
+          "201": { "description": "The pending action.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Action" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      },
+      "get": {
+        "x-engine": true,
+        "summary": "All actions: pending ones and what became of the others. An action past its expiry is expired.",
+        "parameters": [
+          {
+            "name": "status", "in": "query", "schema": { "type": "string", "pattern": "^(pending|denied|expired|running|done|failed|uncertain)(,(pending|denied|expired|running|done|failed|uncertain))*$" },
+            "description": "Only the actions in one of these statuses, comma-separated (pending,running). Without it, every status."
+          },
+          {
+            "name": "since", "in": "query", "schema": { "type": "string", "format": "date-time" },
+            "description": "Only the actions asked for at or after this time. Without it, every action ever asked."
+          }
+        ],
+        "responses": {
+          "200": { "description": "The actions.", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Action" } } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/actions/{id}": {
+      "get": {
+        "x-engine": true,
+        "summary": "One action, with the fields to sign and the canonical input.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "responses": {
+          "200": { "description": "The action.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Action" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/actions/{id}/approve": {
+      "post": {
+        "summary": "Approve a pending action: the device's Ed25519 signature over the fields it showed.",
+        "description": "Check before signing that the SHA-256 of `input` (its UTF-8 bytes) equals `inputSha256` in `fields`, and show the fields and the input decoded from those bytes (src/web/approval-display.js does both). Send `fields` exactly as received, or with an earlier `expiresAt`. Refused: a signature that does not match, fields that are not canonical or not this action's, a later expiry than the engine set (403), an expired approval (410), an action that is not pending (409). The first valid approval starts the one run; its end comes as a `run finished` event.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ApprovalRequest" } } } },
+        "responses": {
+          "200": { "description": "The action, now running.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Action" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/actions/{id}/deny": {
+      "post": {
+        "summary": "Deny a pending action. It never runs.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "responses": {
+          "200": { "description": "The action, now denied.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Action" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/actions/{id}/elicitation": {
+      "post": {
+        "summary": "Answer the MCP server's question (form elicitation) an asking action waits on: the person's answer goes to the server as theirs.",
+        "description": "Only while the action is `asking` that question (action not asking otherwise, also for an earlier question's id). `content` only with accept, checked against the question's `requestedSchema`. Decline or cancel goes to the server, which decides: an answer that the call was done makes the action done, its error answer failed (nothing done), anything else (no answer, the connection gone) uncertain. After five minutes without an answer the engine answers cancel, with the same outcomes.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ElicitationAnswer" } } } },
+        "responses": {
+          "200": { "description": "The action, running again.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Action" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/actions/{id}/done": {
+      "post": {
+        "summary": "Mark an uncertain action done: the person saw that it happened. The engine never settles one by itself.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "responses": {
+          "200": { "description": "The action, now done.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Action" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/actions/{id}/again": {
+      "post": {
+        "summary": "Ask again for an uncertain action: a new pending action with the same input, a new number, and its own approval.",
+        "description": "The old action stays uncertain, with `settledBy` and `askedAgain` set. Refused (409) for an action that is not uncertain or is settled already.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "responses": {
+          "201": { "description": "The new pending action.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Action" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/settings": {
+      "get": {
+        "summary": "The engine's settings: how long a pending action waits for approval.",
+        "responses": {
+          "200": { "description": "The settings.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Settings" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      },
+      "put": {
+        "summary": "Set how long a pending action waits for approval, at most 6 hours. Actions already pending keep their expiry.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Settings" } } } },
+        "responses": {
+          "200": { "description": "The settings.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Settings" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/tokens": {
+      "post": {
+        "x-engine": true,
+        "x-engine-only": true,
+        "summary": "Issue a run token for a list of accounts. The secret is in this answer only.",
+        "description": "A token is bound to the MCP session it first initialises (POST /mcp with `Authorization: Bearer <token>`) and ends at the first of that session's DELETE, its expiry (24 hours by default) or a revoke. A second session is refused. An engine restart ends its sessions, so their tokens too.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TokenRequest" } } } },
+        "responses": {
+          "201": { "description": "The token, with its secret.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/IssuedToken" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      },
+      "get": {
+        "x-engine": true,
+        "summary": "All tokens, without their secrets.",
+        "responses": {
+          "200": { "description": "The tokens.", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Token" } } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/tokens/{id}": {
+      "delete": {
+        "x-engine": true,
+        "summary": "Revoke a token. Its MCP session ends with it.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "responses": {
+          "200": { "description": "The token, now ended.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Token" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/render": {
+      "post": {
+        "x-engine": true,
+        "x-engine-only": true,
+        "summary": "Draws resolved widget views with the protocol's renderer in a browser that reaches nothing, fits each to its box, and gives what the fit had to do. For the assistant's look at its own widget before it proposes one.",
+        "description": "A headless browser of its own per request, no profile, every request of its page answered by the engine itself or refused: a picture or a site's icon in a view is drawn as its quiet stand-in, never loaded. Each drawing is the view in a widget's card of `width` by `height` pixels in `look`, with the client's fonts, fitted as the client fits it; `findings` are plain English lines for the assistant (a text cut, a part left out, room left empty, a list that shows only some of its items), empty when the fit took nothing away.",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/RenderRequest" } } } },
+        "responses": {
+          "200": { "description": "Each drawing's findings and its words as drawn, in the order asked, and its picture when asked.", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Rendered" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/pictures/{id}": {
+      "get": {
+        "summary": "A picture a read took, by its id: its bytes as the page loaded them or held them (or the fetcher, for an open source), its type known from the bytes; a short clip (MP4 or WebM) the page held is one too. Only a person's device; any account's picture.",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "pattern": "^[0-9a-f]{64}$" }, "description": "The picture's id, as a read gives it in a field of type picture: the SHA-256 of its bytes, lower-case hex." }],
+        "responses": {
+          "200": { "description": "The picture, private and unchanging (Cache-Control), never sniffed (X-Content-Type-Options: nosniff).", "content": { "image/png": { "schema": { "type": "string", "contentMediaType": "image/png" } }, "image/jpeg": { "schema": { "type": "string", "contentMediaType": "image/jpeg" } }, "image/webp": { "schema": { "type": "string", "contentMediaType": "image/webp" } }, "image/gif": { "schema": { "type": "string", "contentMediaType": "image/gif" } }, "video/mp4": { "schema": { "type": "string", "contentMediaType": "video/mp4" } }, "video/webm": { "schema": { "type": "string", "contentMediaType": "video/webm" } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/mcp-servers": {
+      "get": {
+        "x-engine": true,
+        "summary": "A person's MCP servers at an address, each with its tools.",
+        "description": "An engine device reads them too, for an assistant to list: each server's `url` then only its origin and path, never its query, a user or a password in it. No server's key or sign-in is ever in it.",
+        "responses": {
+          "200": {
+            "description": "The servers.",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/McpServer" } }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      },
+      "post": {
+        "summary": "Add an MCP server at an address: an account of its own, its tools listed, every one on and on Ask first. Also a `mcp server changed` event.",
+        "description": "The engine reaches it only through the host, which sends each request on (the supervisor's `/supervisor/mcp`: a key, the home network). One it cannot read yet (`problem`, such as `mcp needs key`) is added all the same; `POST /mcp-servers/{id}/refresh` lists it again. 409 `account exists` for an address added already; 400 `mcp address invalid`; 400 `mcp address secret` for an address with a user, password or a query that may carry a key or token (`?token=`), here and in `POST /mcp-servers/probe`. Removed with `DELETE /accounts/{id}`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["url"],
+                "properties": { "url": { "type": "string" }, "name": { "type": "string", "maxLength": 100 } }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The server.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/McpServer" } } }
+          },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/mcp-servers/probe": {
+      "post": {
+        "summary": "Read what a server at an address says about itself, without adding it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "type": "object", "required": ["url"], "properties": { "url": { "type": "string" } } }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "What it says.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/McpProbe" } } }
+          },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/mcp-servers/{id}": {
+      "get": {
+        "summary": "One MCP server, with its tools.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "responses": {
+          "200": {
+            "description": "The server.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/McpServer" } } }
+          },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/mcp-servers/{id}/refresh": {
+      "post": {
+        "summary": "List the server's tools again. A tool it lists newly starts off; one it changed or no longer lists goes off and back to Ask first. Also a `mcp server changed` event.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "responses": {
+          "200": {
+            "description": "The server, with `problem` when it could not be read.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/McpServer" } } }
+          },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/mcp-servers/{id}/tools/{tool}": {
+      "put": {
+        "summary": "Switch a tool on or off, or set it to Ask first or Without asking. Also a `mcp server changed` event, when it changed.",
+        "description": "Switching on a new or changed tool takes it as the server lists it now: give `digest`, the one its `listed` names (409 `mcp tool changed` with the digest otherwise). A tool the server no longer lists cannot be switched on (409 `no such mcp tool`).",
+        "parameters": [
+          { "$ref": "#/components/parameters/id" },
+          {
+            "name": "tool",
+            "in": "path",
+            "required": true,
+            "schema": { "type": "string" },
+            "description": "The tool's name."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "on": { "type": "boolean" },
+                  "mode": { "enum": ["ask", "free"] },
+                  "digest": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The tool now.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/McpTool" } } }
+          },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/mcp-servers/{id}/context": {
+      "put": {
+        "summary": "Choose the workspace this MCP server's typed calls use when its sign-in holds more than one. Refused (409 `account busy`) while an action runs on it; waiting actions are cancelled. Also a `mcp server changed` event.",
+        "parameters": [{ "$ref": "#/components/parameters/id" }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["choice"],
+                "properties": {
+                  "choice": { "type": "string", "description": "The id of one of the server's `context.choices`." }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The server now.",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/McpServer" } } }
+          },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    },
+    "/log": {
+      "get": {
+        "summary": "The engine's log: who asked what, on which account, and what became of it. Never read results, input content or passwords. A line is kept 30 days; an action's lines for good.",
+        "parameters": [{ "name": "after", "in": "query", "schema": { "type": "integer" }, "description": "Only lines after this id. Without it, the last lines." }, { "name": "limit", "in": "query", "schema": { "type": "integer", "maximum": 1000 }, "description": "At most this many lines; 500 by default." }],
+        "responses": {
+          "200": { "description": "The log lines, oldest first.", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/LogLine" } } } } },
+          "default": { "$ref": "#/components/responses/Refused" }
+        }
+      }
+    }
+  },
+  "x-supervisor": {
+    "description": "The supervisor's own routes at the front door, which a client reaches beside the connection engine's (`paths`, which the door passes on): its method and path, `security: []` for one that answers unsigned, `x-upgrade` for a WebSocket, and `x-core` for the core. The core is answered at any protocol number and is never removed or changed, so a home outside a client's range can still be paired with, read, unlocked, updated and taken back. Every other route refuses a number outside the range with `protocol differs`; a route, command or method the door does not know answers `home older`. Their bodies and answers are not described here yet.",
+    "x-addresses": {
+      "direct": {
+        "description": "Optional frontDoor.addresses in authenticated supervisor state. Ordered HTTPS origins of this home, separate from Connect. Missing leaves saved routes unchanged. An empty array withdraws the direct routes. Only state updates the paired device's saved routes.",
+        "type": "array", "uniqueItems": true, "maxItems": 16,
+        "items": { "type": "string", "format": "uri", "pattern": "^https://[^/?#@]+$" }
+      },
+      "changeHomeAddress": {
+        "type": "object", "additionalProperties": false, "required": ["action", "host"],
+        "properties": { "action": { "enum": ["add", "remove"] }, "host": { "type": "string", "minLength": 1, "maxLength": 253 } }
+      },
+      "homeAddresses": {
+        "type": "object", "required": ["network", "canEdit", "addresses", "extra", "suggestions", "port"],
+        "properties": {
+          "network": { "type": "boolean" }, "canEdit": { "type": "boolean" },
+          "addresses": { "$ref": "#/x-supervisor/x-addresses/direct" },
+          "extra": { "type": "array", "uniqueItems": true, "maxItems": 8, "items": { "type": "string" } },
+          "suggestions": { "type": "array", "items": { "type": "string" } },
+          "unavailable": { "type": "array", "items": { "type": "string" } },
+          "port": { "type": "integer", "minimum": 1, "maximum": 65535 }
+        }
+      }
+    },
+    "paths": {
+      "/": { "get": {"summary": "The client's page, the one the home serves.", "security": []} },
+      "/client/{file+}": { "get": {"summary": "A file of the client's page.", "security": []} },
+      "/supervisor/health": { "get": {"summary": "Whether the front door answers: {ok: true}. A client's first look at an address.", "security": [], "x-core": true} },
+      "/supervisor/pair": { "post": {"summary": "Pairs a device: its name, its public key and the pairing code, which is the proof.", "security": [], "x-core": true} },
+      "/supervisor/gallery/icon/{source}": { "get": {"summary": "A source's icon from the gallery's list, by its sha256 (`?v=`). Unsigned: a picture cannot sign.", "security": []} },
+      "/view-socket/{link}": { "get": {"summary": "The sign-in view's WebSocket, to the connection engine. Unsigned: the one-time link POST /sign-ins/{id}/view gave is the proof.", "security": [], "x-upgrade": true} },
+      "/supervisor/state": { "get": {"summary": "The home's state: its release and updates, the engines, the lock, the front door, and the protocol numbers it reads (`protocol: {oldest, newest}`).", "x-core": true} },
+      "/supervisor/addresses": {
+        "get": {"summary": "Home addresses for this paired device. Only the local desktop receives suggestions and can make changes.", "x-result": "homeAddresses"},
+        "post": {"summary": "Add or remove an address from the local desktop. A refusal has code home address.", "x-body": "changeHomeAddress", "x-result": "homeAddresses"}
+      },
+      "/supervisor/devices": { "get": {"summary": "The paired devices."} },
+      "/supervisor/devices/code": { "post": {"summary": "A pairing code for one more device."} },
+      "/supervisor/devices/{id}": { "delete": {"summary": "Revokes a device."} },
+      "/supervisor/unlock": { "post": {"summary": "Unlocks a locked home with its password, or a device's remembered unlock.", "x-core": true} },
+      "/supervisor/encryption/on": { "post": {"summary": "Turns on \"Encrypt your sign-ins\"."} },
+      "/supervisor/encryption/confirm": { "post": {"summary": "Confirms the recovery phrase when turning it on."} },
+      "/supervisor/encryption/off": { "post": {"summary": "Turns it off."} },
+      "/supervisor/encryption/password": { "post": {"summary": "Changes the password."} },
+      "/supervisor/encryption/phrase": { "post": {"summary": "Unlocks with the recovery phrase and sets a new password."} },
+      "/supervisor/encryption/remember": { "post": {"summary": "This device remembers the password."} },
+      "/supervisor/encryption/forget": { "post": {"summary": "This device forgets the password."} },
+      "/supervisor/logins": { "get": {"summary": "The saved logins, without their passwords."} },
+      "/supervisor/logins/save": { "post": {"summary": "Saves a login."} },
+      "/supervisor/logins/replace": { "post": {"summary": "Replaces a saved login."} },
+      "/supervisor/logins/remove": { "post": {"summary": "Removes a saved login."} },
+      "/supervisor/mail": { "get": {"summary": "Saved mail accounts on the host, without their passwords."} },
+      "/supervisor/mail/check": { "post": {"summary": "Checks IMAP and SMTP connectivity and credentials live without saving."} },
+      "/supervisor/mail/save": { "post": {"summary": "Saves IMAP and SMTP credentials for a mail account on the host."} },
+      "/supervisor/mail/replace": { "post": {"summary": "Replaces saved IMAP and SMTP credentials for a mail account on the host."} },
+      "/supervisor/mail/remove": { "post": {"summary": "Removes saved IMAP and SMTP credentials for a mail account."} },
+      "/supervisor/mail/oauth/start": { "post": {"summary": "Starts an OAuth 2.0 + PKCE sign-in (RFC 6749, RFC 7636) for a mail account, with the endpoints, public client id and scopes of its preset. Answers the address to open."} },
+      "/supervisor/mail/oauth/finish": { "post": {"summary": "Finishes an OAuth 2.0 mail sign-in: takes the code, checks SASL OAUTHBEARER (RFC 7628) or XOAUTH2 live on IMAP and SMTP, and keeps the tokens sealed on the host for the account."} },
+      "/supervisor/mcp": { "get": {"summary": "What the home keeps for MCP servers: sign-ins and keys, without their secrets."} },
+      "/supervisor/mcp/set": { "post": {"summary": "Keeps a key for an MCP server."} },
+      "/supervisor/mcp/remove": { "post": {"summary": "Removes what is kept for an MCP server."} },
+      "/supervisor/mcp/discover": { "post": {"summary": "Asks an MCP server how it signs in."} },
+      "/supervisor/mcp/sign-in": { "post": {"summary": "Starts an MCP server's sign-in."} },
+      "/supervisor/mcp/sign-in/finish": { "post": {"summary": "Finishes an MCP server's sign-in."} },
+      "/supervisor/mcp/sign-out": { "post": {"summary": "Signs out of an MCP server."} },
+      "/supervisor/mcp/client": { "post": {"summary": "Keeps a client of an MCP server's sign-in."} },
+      "/supervisor/mcp/client/remove": { "post": {"summary": "Removes a client of an MCP server's sign-in."} },
+      "/supervisor/account": { "get": {"summary": "The Your Canvas account this home is signed in to."} },
+      "/supervisor/account/start": { "post": {"summary": "Starts signing in to the account."} },
+      "/supervisor/account/sign-out": { "post": {"summary": "Signs the home out of the account."} },
+      "/supervisor/gallery/index": { "get": {"summary": "The gallery's list of widgets."} },
+      "/supervisor/gallery/likes": { "get": {"summary": "The likes of the gallery's widgets."} },
+      "/supervisor/gallery/like": { "post": {"summary": "Likes a widget, or takes the like back."} },
+      "/supervisor/gallery/report": { "post": {"summary": "Reports a widget."} },
+      "/supervisor/connect": { "get": {"summary": "Connect: whether it is on for this home."} },
+      "/supervisor/connect/on": { "post": {"summary": "Turns Connect on."} },
+      "/supervisor/connect/off": { "post": {"summary": "Turns Connect off."} },
+      "/supervisor/update": { "post": {"summary": "Updates the home to the newest release.", "x-core": true} },
+      "/supervisor/update/check": { "post": {"summary": "Looks for a newer release now, as the hourly look does, and waits for it: {outcome: \"ok\" | \"failed\" | \"unavailable\"}; unavailable on a home that does not look (a checkout). A look already running is waited on, not started again.", "x-core": true} },
+      "/supervisor/restore": { "post": {"summary": "Takes the home back to the release before.", "x-core": true} },
+      "/supervisor/restart": { "post": {"summary": "Restarts the home: its supervisor stops both engines and starts again. First it lets running tasks end, up to 5 minutes, and starts no new one; its state says how many it waits for (`supervisor.waiting`). With {now: true}, also while it waits, it restarts at once."} },
+      "/supervisor/log": { "get": {"summary": "The last 200 lines of the home's log, scrubbed (`/diagnosis`), with the home's release, platform and architecture: {lines, version, platform, arch}."} },
+      "/supervisor/feedback": { "post": {"summary": "Sends the person's feedback on to the account service, with the home's Your Canvas account when it has one: {text, diagnosis?, app?, platform?}; the diagnosis is scrubbed again. 204 when sent."} },
+      "/assistant/events": { "get": {"summary": "The assistant engine's events, as server-sent events (its interface.json `events`)."} },
+      "/assistant/{command}": { "post": {"summary": "One command of the assistant engine (its interface.json `commands`, but those marked `x-host`), its input as the JSON body."} }
+    }
+  },
+  "x-events": {
+    "sign-in state": {
+      "description": "A sign-in started, is being checked, or ended.",
+      "schema": { "$ref": "#/components/schemas/SignIn" }
+    },
+    "session state": {
+      "description": "The engine saw evidence of an account's session: the account's id with its session state, as GET /accounts gives it.",
+      "schema": { "allOf": [{ "type": "object", "required": ["account"], "properties": { "account": { "type": "string" } } }, { "$ref": "#/components/schemas/Session" }] }
+    },
+    "action pending": {
+      "description": "An action waits for a device's approval.",
+      "schema": {
+        "type": "object",
+        "required": ["id", "account", "operation"],
+        "properties": {
+          "id": { "type": "string" },
+          "account": { "type": "string" },
+          "operation": { "type": "string" }
+        }
+      }
+    },
+    "action asking": {
+      "description": "A running action's MCP server asks the person something (form elicitation): GET /actions/{id} for its `elicitation`, answered with POST /actions/{id}/elicitation.",
+      "schema": {
+        "type": "object",
+        "required": ["id", "account", "operation"],
+        "properties": {
+          "id": { "type": "string" },
+          "account": { "type": "string" },
+          "operation": { "type": "string" }
+        }
+      }
+    },
+    "action denied": {
+      "description": "The person denied an action that waited for approval.",
+      "schema": {
+        "type": "object",
+        "required": ["id", "account", "operation"],
+        "properties": {
+          "id": { "type": "string" },
+          "account": { "type": "string" },
+          "operation": { "type": "string" }
+        }
+      }
+    },
+    "read switched": {
+      "description": "The person switched a read or an action on or off for an account, or set an action to Ask first or Without asking; also an action going back to Ask first as it changed.",
+      "schema": {
+        "type": "object",
+        "required": ["account", "operation", "on"],
+        "properties": {
+          "account": { "type": "string" },
+          "operation": { "type": "string" },
+          "on": { "type": "boolean" },
+          "mode": { "enum": ["ask", "free"], "description": "An action only: Ask first or Without asking now." }
+        }
+      }
+    },
+    "run finished": {
+      "description": "A read, a person's test (kind try-out) or an action ended. For an action, `action` is its id.",
+      "schema": {
+        "type": "object",
+        "required": ["kind", "account", "operation", "outcome"],
+        "properties": {
+          "kind": { "enum": ["read", "try-out", "action"] },
+          "action": { "type": "string" },
+          "account": { "type": "string" },
+          "operation": { "type": "string" },
+          "outcome": { "type": "string", "description": "A read: verified or failed. An action: done, failed or uncertain." }
+        }
+      }
+    },
+    "test all": {
+      "description": "An account's Test all changed: a read started or has its outcome, or it ended. As GET /accounts/{id}/test-all gives it.",
+      "schema": { "$ref": "#/components/schemas/TestAll" }
+    },
+    "source added": {
+      "description": "A source was added from the catalogue.",
+      "schema": { "type": "object", "required": ["source"], "properties": { "source": { "type": "string" } } }
+    },
+    "source updated": {
+      "description": "An added source was replaced with the catalogue's copy, which differed, or is back after the gallery lifted its withdrawal. GET /packages and /operations again.",
+      "schema": { "type": "object", "required": ["source"], "properties": { "source": { "type": "string" } } }
+    },
+    "source removed": {
+      "description": "A source was removed, with these accounts.",
+      "schema": { "$ref": "#/components/schemas/SourceRemoved" }
+    },
+    "account removed": {
+      "description": "One account was removed.",
+      "schema": { "$ref": "#/components/schemas/AccountRemoved" }
+    },
+    "source withdrawn": {
+      "description": "The gallery withdrew an added source: switched off for everyone at once, with why, until a bundle of a later serial restores it. GET /packages again.",
+      "schema": { "type": "object", "required": ["source", "reason"], "properties": { "source": { "type": "string" }, "reason": { "type": "string" } } }
+    },
+    "mcp server changed": {
+      "description": "An MCP server was added or listed again, or one of its tools switched: GET /mcp-servers/{id} again.",
+      "schema": { "type": "object", "required": ["account"], "properties": { "account": { "type": "string" } } }
+    },
+    "account changed": {
+      "description": "An account of a source with versions switched version (PUT /accounts/{id}/version), its waiting actions cancelled and its tests cleared, or an account Via MCP took its name from its sign-in: GET /accounts, /operations and /actions again.",
+      "schema": { "type": "object", "required": ["account"], "properties": { "account": { "type": "string" } } }
+    },
+    "catalogue changed": {
+      "description": "The catalogue from the gallery changed, or its last refresh failed or recovered. GET /catalogue again.",
+      "schema": { "type": "object" }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "deviceSignature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "yce-signature",
+        "description": "Ed25519 signature, base64url, over the canonical fields; with the headers yce-device, yce-time and yce-nonce. See info.description."
+      }
+    },
+    "parameters": {
+      "id": { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } },
+      "language": {
+        "name": "language", "in": "query", "schema": { "type": "string", "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8}){0,4}$" },
+        "description": "The person's language as a BCP 47 tag (nl, pt-BR), in any case: the texts for a person (a package's name and its settings' titles and descriptions, an operation's title and sends) come in it where the package has words for it, else in its shorter forms (pt), else in English. Descriptions are the model's and stay English; a credit stays as the service wrote it. Without it, everything is English."
+      }
+    },
+    "responses": {
+      "Refused": {
+        "description": "Refused: with a `code` and its values (codes.json) for a refusal a screen meets, else with `error` in English for developers. 400 a bad request, 401 not signed by a device on the key list (missing, altered, old or reused signature, a device not on it), 403 a device where its role may not go, 404 not found, 409 already there, not pending any more or not possible now, 410 expired, 413 too large, 421 a Host header the engine does not answer to, 503 no key list yet since the engine's start (on every signed route but PUT /host/devices).",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      }
+    },
+    "schemas": {
+      "RenderRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["look", "drawings"],
+        "properties": {
+          "look": { "enum": ["glass", "paper"], "description": "The look the person's canvas has: glass on a photo, or paper cards." },
+          "lang": { "type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$", "description": "The language values are written in, such as en-GB; en when left out." },
+          "timeZone": { "type": "string", "maxLength": 60, "description": "Such as Europe/Amsterdam; UTC when left out." },
+          "now": { "type": "number", "description": "What a time is judged against, in milliseconds since 1970: the result's time." },
+          "picture": { "type": "boolean", "description": "Give each drawing as a PNG too." },
+          "drawings": {
+            "type": "array", "description": "One to six drawings, each one view at one size.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["view", "width", "height"],
+              "properties": {
+                "view": { "type": "object", "description": "A view resolved as the assistant engine resolves a tile (@yourcanvas/protocol/widget/resolve)." },
+                "label": { "type": "string", "maxLength": 30 },
+                "sub": { "type": "string", "maxLength": 30 },
+                "foot": { "type": "string", "maxLength": 80 },
+                "bare": { "type": "boolean", "description": "A text widget: no card." },
+                "width": { "type": "integer", "minimum": 80, "maximum": 1440 },
+                "height": { "type": "integer", "minimum": 80, "maximum": 1440 }
+              }
+            }
+          }
+        }
+      },
+      "Rendered": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["drawings"],
+        "properties": {
+          "drawings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["findings", "text"],
+              "properties": {
+                "findings": { "type": "array", "items": { "type": "string" } },
+                "text": { "type": "string", "description": "The words the drawn widget shows, as the person reads them, in one line: what fitted, in the order drawn; empty when it shows none." },
+                "picture": { "type": "string", "contentEncoding": "base64", "contentMediaType": "image/png" }
+              }
+            }
+          }
+        }
+      },
+      "Error": {
+        "description": "A refusal: a code of codes.json with its values, which the client words; or, for one no screen meets (a program's mistake), `error` in English.",
+        "oneOf": [{ "$ref": "codes.json#/$defs/coded" }, { "type": "object", "additionalProperties": false, "required": ["error"], "properties": { "error": { "type": "string" } } }]
+      },
+      "KeyListEntry": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "publicKey", "role"],
+        "properties": {
+          "id": { "type": "string", "description": "The device's id, as it signs (`yce-device`); `assistant-engine` for the assistant engine. Never `host`." },
+          "publicKey": { "type": "string", "description": "The raw 32-byte Ed25519 public key, base64url." },
+          "role": { "enum": ["person", "engine"], "description": "`person`: a person's paired device, the only one that approves. `engine`: the assistant engine; it uses only the operations marked `x-engine` and never approves." }
+        }
+      },
+      "KeyListTaken": {
+        "type": "object",
+        "required": ["received"],
+        "properties": { "received": { "type": "integer", "minimum": 1, "description": "How many key lists the engine took since its start, this one included." } }
+      },
+      "MailPreset": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "domains", "imap", "smtp", "auth"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "domains": { "type": "array", "items": { "type": "string" } },
+          "imap": { "type": "object", "additionalProperties": false, "required": ["host", "port"], "properties": { "host": { "type": "string" }, "port": { "const": 993 } } },
+          "smtp": { "type": "object", "additionalProperties": false, "required": ["host", "port"], "properties": { "host": { "type": "string" }, "port": { "enum": [465, 587] } } },
+          "auth": {
+            "oneOf": [
+              { "type": "object", "additionalProperties": false, "required": ["kind"], "properties": { "kind": { "const": "password" }, "appPassword": { "type": "boolean" }, "help": { "type": "string" } } },
+              { "type": "object", "additionalProperties": false, "required": ["kind", "authorize", "token", "scopes"], "properties": { "kind": { "const": "oauth" }, "authorize": { "type": "string" }, "token": { "type": "string" }, "clientId": { "type": "string" }, "scopes": { "type": "array", "items": { "type": "string" } }, "help": { "type": "string" } } }
+            ]
+          },
+          "autoSavesSent": { "type": "boolean" }
+        }
+      },
+      "Package": {
+        "type": "object",
+        "required": ["id", "name", "kind", "category", "settings", "operations"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "kind": { "enum": ["signed-in", "open", "imap"], "description": "`open`: an open source, read without an account, with no sign-in, no browser and no actions. `imap`: a mail source speaking IMAP and SMTP through the host's binary bridge." },
+          "category": { "$ref": "#/components/schemas/Category" },
+          "credit": {
+            "type": "object", "required": ["text", "licence"],
+            "properties": { "text": { "type": "string" }, "licence": { "type": "string" } },
+            "description": "An open source's credit line and licence address, for where the person sees where the data comes from."
+          },
+          "settings": { "type": "object", "description": "The JSON Schema of what a person fills in per account; its settings' titles and descriptions in the language asked." },
+          "countries": { "type": "array", "items": { "type": "string", "pattern": "^[A-Z]{2}$" }, "description": "The countries the source is about, as ISO 3166-1 alpha-2 codes. Absent: everywhere." },
+          "operations": { "type": "array", "items": { "type": "string" } },
+          "imported": { "const": true, "description": "Only on a source a person imported from a file someone shared (its id begins with `imported.`): not reviewed by Your Canvas, never updated by itself." },
+          "versions": { "$ref": "#/components/schemas/Versions" },
+          "implements": { "type": "array", "items": { "type": "string" } },
+          "presets": { "type": "array", "items": { "$ref": "#/components/schemas/MailPreset" } },
+          "addresses": { "type": "array", "items": { "$ref": "#/components/schemas/Reach" }, "description": "Only on an imported source: every address it may reach, as POST /packages/shared gave them." },
+          "withdrawn": { "type": "string", "description": "Only on a source the gallery withdrew: why, in plain English. It is switched off for everyone: no read, action or sign-in, not offered to assistants; its accounts and sessions stay. A withdrawal from any bundle the gallery signed holds for good, also when a later one no longer names it. It can be removed." }
+        }
+      },
+      "Category": {
+        "enum": ["social", "mail", "news", "weather", "money", "home", "government", "tools", "work", "media", "travel", "shopping", "sport"],
+        "description": "What the source is for, the one group a client lists it under, as an id: the group's name in each language is the client's. Social; mail and messages; news and reading; weather and nature; money; home and utilities; government; tools; work; films, music and video (media); travel; shopping; sport."
+      },
+      "Catalogue": {
+        "type": "object",
+        "required": ["from", "sources"],
+        "properties": {
+          "from": { "enum": ["gallery", "test"], "description": "`gallery`: the gallery's signed bundle, checked by the engine, the last good one kept. `test`: a bundle checked the same way against keys a test gave the engine (`serve --test-gallery-key`), never the gallery's: a client must not show it as the gallery's." },
+          "serial": { "type": "integer", "description": "From the gallery: the bundle's serial, which only goes up." },
+          "madeAt": { "type": "string", "format": "date-time", "description": "From the gallery: when the bundle was made." },
+          "refreshedAt": { "type": "string", "format": "date-time", "description": "From the gallery: when a refresh last brought a good bundle, new or the same." },
+          "problem": { "$ref": "codes.json#/$defs/coded", "description": "Why the last refresh failed, as a code (`catalogue unreachable`, `catalogue refused`, `catalogue newer` (the app needs an update), `catalogue not kept`, each with `first`: no good catalogue yet). Absent when it did not; the catalogue is then the last good one. With no good bundle yet (the catalogue is then empty) always present: `catalogue unreachable` with `first` until an ask ends otherwise." },
+          "sources": { "type": "array", "items": { "$ref": "#/components/schemas/CatalogueEntry" } },
+          "mcpServers": { "type": "array", "items": { "$ref": "#/components/schemas/CatalogueServer" }, "description": "The MCP servers the gallery names (source format 13), apart from `sources`: a person adds one as one of their MCP servers (`POST /mcp-servers` with its address), never with `POST /packages`. Absent from an engine before them." }
+        }
+      },
+      "CatalogueServer": {
+        "type": "object",
+        "required": ["id", "name", "category", "address", "about", "added"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string", "description": "In the language asked." },
+          "category": { "$ref": "#/components/schemas/Category" },
+          "address": { "type": "string", "description": "The service's own official address of the server: https, with no user, password, query or fragment." },
+          "about": { "type": "string", "description": "One line for its card, in the language asked: what it connects." },
+          "costs": { "type": "string", "description": "One line on what using it costs, in the language asked, when it does." },
+          "note": { "type": "string", "description": "One line the Add-a-server screen and the server's own screen show, in the language asked." },
+          "authorize": { "type": "object", "additionalProperties": { "type": "string" }, "description": "The entry's extra authorization parameters (mcp.authorize, source format 19), which the client passes to the home's sign-in." },
+          "needs": { "enum": ["sign-in", "own-app"], "description": "What the person needs for it (mcp.needs, source format 20): signing in, or an OAuth app of their own." },
+          "help": { "type": "string", "description": "The site's own page on making that app (mcp.help, source format 20)." },
+          "scopes": { "type": "array", "items": { "type": "string" }, "description": "The OAuth scopes the home's sign-in asks for (mcp.scopes, source format 20); absent: the server's own." },
+          "claim": { "const": "email", "description": "Present when the verified email checks the sign-in (mcp.account.claim, source format 20): the client passes claim to the home's sign-in." },
+          "added": { "type": "boolean", "description": "Whether one of the person's MCP servers is at this address (the same origin and path)." },
+          "account": { "type": "string", "description": "When added: that server's account id, as in GET /mcp-servers." },
+          "operations": {
+            "type": "array",
+            "description": "Its typed reads and actions (source format 16), for its page before it is added; once added they are in GET /operations under its id. Absent when it has none.",
+            "items": {
+              "type": "object",
+              "required": ["id", "title", "effect"],
+              "properties": {
+                "id": { "type": "string" },
+                "title": { "type": "string" },
+                "effect": { "enum": ["read", "action"] },
+                "language": { "type": "string", "description": "When a language was asked: the tag of the language title is in (en when the entry has no words for it)." },
+                "sendsOut": { "const": true, "description": "An action only, when others see its result or are told of it: the page lists it apart, as one that reaches others." }
+              }
+            }
+          }
+        }
+      },
+      "Versions": {
+        "type": "object",
+        "description": "Only on a source with versions (source format 19): what a person reads about Via browser and Via MCP, in the language asked, before choosing one per account. Via MCP needs `sign-in` (signing in is enough) or `own-app` (an OAuth app of the person's own at the site, made on `help`); the app words both. `url` is the site's MCP server, which the home signs in to with this account's id.",
+        "required": ["browser", "mcp"],
+        "properties": {
+          "browser": { "type": "object", "required": ["about"], "properties": { "about": { "type": "string" }, "limits": { "type": "string" } } },
+          "mcp": {
+            "type": "object", "required": ["about", "needs", "url"],
+            "properties": { "about": { "type": "string" }, "limits": { "type": "string" }, "needs": { "enum": ["sign-in", "own-app"] }, "help": { "type": "string" }, "url": { "type": "string" }, "scopes": { "type": "array", "items": { "type": "string" }, "description": "The scopes the home's sign-in asks for (with openid and email for the account's name); absent: the server's own." }, "authorize": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Extra authorization parameters the client passes to the home's sign-in." }, "claim": { "const": "email", "description": "Present when the verified email names the account: the client passes claim to the home's sign-in. Absent: the engine names it by a lookup read." } }
+          }
+        }
+      },
+      "OperationVersions": {
+        "type": "array", "minItems": 1, "items": { "enum": ["browser", "mcp"] },
+        "description": "Only on an operation of a source with versions: the versions it runs in. One Via browser only is held on an account Via MCP (listed, never in on, refused with only via browser); one Via MCP only (source format 20) is held on an account Via browser (refused with only via mcp)."
+      },
+      "CatalogueEntry": {
+        "type": "object",
+        "required": ["id", "name", "kind", "category", "operations", "added"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string", "description": "In the language asked." },
+          "kind": { "enum": ["signed-in", "open", "imap"] },
+          "category": { "$ref": "#/components/schemas/Category" },
+          "credit": {
+            "type": "object", "required": ["text", "licence"],
+            "properties": { "text": { "type": "string" }, "licence": { "type": "string" } },
+            "description": "An open source's credit line and licence address, verbatim and in every language, as GET /packages gives it once added: for the source's page before it is added."
+          },
+          "countries": { "type": "array", "items": { "type": "string", "pattern": "^[A-Z]{2}$" }, "description": "The countries the source is about, as ISO 3166-1 alpha-2 codes. Absent: everywhere." },
+          "site": { "type": "string", "description": "The https address of the source's site (its package's `site`). Absent when the package has none." },
+          "about": { "type": "string", "description": "One sentence on what the source is for, in the language asked (its package's `about`, source format 15). Absent when the package has none." },
+          "via": { "type": "string", "description": "How the source reads, in a few words in the language asked, such as RSS or Atom, for a client to show after its own word for via (its package's `via`, source format 15). Absent when the package has none." },
+          "operations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "title", "effect"],
+              "properties": {
+                "id": { "type": "string" },
+                "title": { "type": "string" },
+                "effect": { "enum": ["read", "action"] },
+                "sends": { "type": "string", "description": "A read without an account (of an open source, or of a source with an account that reads it through the fetcher): which input goes to which service, in plain words." },
+                "language": { "type": "string", "description": "When a language was asked: the tag of the language title and sends are in (en when the package has no words for it)." },
+                "sendsOut": { "const": true, "description": "An action only, when it sends something to someone else (a mail, a reply, a post; its package's `sendsOut`): the source's page lists it apart, as one that reaches others." },
+                "versions": { "$ref": "#/components/schemas/OperationVersions" }
+              }
+            }
+          },
+          "versions": { "$ref": "#/components/schemas/Versions" },
+          "implements": { "type": "array", "items": { "type": "string" } },
+          "presets": { "type": "array", "items": { "$ref": "#/components/schemas/MailPreset" } },
+          "added": { "type": "boolean", "description": "Whether a person added it: then it is in GET /packages." }
+        }
+      },
+      "SourceRequest": {
+        "type": "object",
+        "required": ["source"],
+        "properties": { "source": { "type": "string", "description": "The id of a source in the catalogue." } }
+      },
+      "SharedRequest": {
+        "type": "object",
+        "description": "The shared file's text, or the https address to read it from: one of the two.",
+        "properties": { "file": { "type": "string" }, "address": { "type": "string" } }
+      },
+      "SharedSource": {
+        "type": "object",
+        "required": ["id", "name", "kind", "addresses", "operations", "have"],
+        "properties": {
+          "widens": {
+            "type": "object",
+            "description": "Only with `have` \"other\", when this copy may do more than the one imported: the addresses it adds, a request list that changed, and its new or changed actions. Absent when it widens nothing.",
+            "properties": {
+              "addresses": { "type": "array", "items": { "$ref": "#/components/schemas/Reach" }, "description": "The addresses it may reach that the copy imported may not." },
+              "requests": { "const": true, "description": "Its request list (the requests other than GET its pages may send) is not the one imported." },
+              "actions": { "type": "array", "items": { "type": "object", "required": ["id", "title"], "properties": { "id": { "type": "string" }, "title": { "type": "string" } } }, "description": "Its actions that are new or changed, each back on Ask first." }
+            }
+          },
+          "file": { "type": "string", "description": "Only when it was read from an address: the shared file's text, to give POST /packages/import." },
+          "id": { "type": "string", "description": "The id it is imported as: `imported.` and its own." },
+          "name": { "type": "string", "description": "In the language asked." },
+          "kind": { "enum": ["signed-in", "open"] },
+          "signsInAt": { "$ref": "#/components/schemas/Reach", "description": "A source with sign-in: where its sign-in starts." },
+          "signsInLike": { "type": "string", "description": "Only when signsInAt is an origin a gallery source also signs in at: that source's name, in the language asked. Absent with signsInAt: a sign-in site the person does not know from the gallery, which a client warns about." },
+          "addresses": { "type": "array", "items": { "$ref": "#/components/schemas/Reach" }, "description": "Every address it may load or send to, its sign-in's too: what its own browser and the fetcher may reach for it." },
+          "requestsChange": { "const": true, "description": "Only when its source allows requests other than GET: its reads, too, may change something in the account." },
+          "operations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["id", "title", "effect"],
+              "properties": {
+                "id": { "type": "string" },
+                "title": { "type": "string", "description": "In the language asked where the package has words for it." },
+                "effect": { "enum": ["read", "action"] },
+                "sends": { "type": "string", "description": "A read without an account: which input goes to which service, in the language asked where the package has words for it." }
+              }
+            }
+          },
+          "have": { "enum": ["no", "same", "other"], "description": "Whether it was imported before: `same`, this very copy; `other`, another copy, which importing replaces." }
+        }
+      },
+      "Reach": {
+        "type": "object",
+        "description": "An address a source may reach: an origin, or one the person gives in a setting, by the setting's title in the language asked.",
+        "properties": { "origin": { "type": "string" }, "setting": { "type": "string" } }
+      },
+      "SourceRemoved": {
+        "type": "object",
+        "required": ["source", "accounts"],
+        "properties": { "source": { "type": "string" }, "accounts": { "type": "array", "items": { "type": "string" }, "description": "The accounts removed with it." } }
+      },
+      "AccountRemoved": {
+        "type": "object",
+        "required": ["account", "source"],
+        "properties": { "account": { "type": "string" }, "source": { "type": "string" } }
+      },
+      "AccountRequest": {
+        "type": "object",
+        "required": ["source"],
+        "properties": {
+          "source": { "type": "string", "description": "The id of the source." },
+          "name": { "type": "string", "description": "The connection's name; without it, the source's." },
+          "settings": { "type": "object" },
+          "version": { "const": "mcp", "description": "Only for a source with versions (source format 19): adds an account Via MCP, without a browser sign-in. It is unnamed, numbered after the source's name, until the home's MCP sign-in names it with its verified email. Via browser an account is added by signing in (POST /sign-ins)." }
+        }
+      },
+      "Account": {
+        "type": "object",
+        "required": ["id", "source", "name", "settings", "addedAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "source": { "type": "string" },
+          "name": { "type": "string", "description": "The account's name on the site, or the connection's; a connection called after its open source (it got no name of its own) is called by the source's name in the language asked." },
+          "settings": { "type": "object" },
+          "addedAt": { "type": "string", "format": "date-time" },
+          "session": { "$ref": "#/components/schemas/Session" },
+          "kind": { "enum": ["open", "mcp", "imap"], "description": "`open`: only on a connection of a source with an account, added without signing in (POST /accounts). `mcp`: only on an MCP server's account. `imap`: an IMAP/SMTP mail account." },
+          "version": { "enum": ["browser", "mcp"], "description": "Only on an account of a source with versions (source format 19): the one it runs in, Via browser or Via MCP (PUT /accounts/{id}/version). Via MCP its sign-in is the home's (the supervisor's MCP sign-in, kept under this account's id), and its session here says nothing of it." },
+          "entry": { "type": "string", "description": "Only on an MCP server's account whose address is a gallery entry's with typed operations (source format 16): that entry's id. Its typed operations are listed under this id (GET /operations), and a widget or task step that names the entry runs on this account." },
+          "secret": { "type": "array", "items": { "type": "string" }, "description": "The secret settings it holds (\"writeOnly\": true), by name: given once and never given back, so settings leaves them out." },
+          "readQuestions": {
+            "type": "object",
+            "required": ["allowed"],
+            "description": "Only on an account that reads through an MCP server, once its server asked a plain yes-or-no question during a read or the person allowed such questions (PUT /accounts/{id}/read-questions).",
+            "properties": {
+              "allowed": { "type": "boolean", "description": "Whether the engine answers such a question of a read on this account yes, once each time; false: the read fails `mcp asks`." },
+              "question": { "type": "string", "maxLength": 300, "description": "The server's latest such question in its own words, control characters taken out, cut to 300 characters: for the person to read before they allow it. Absent when none was asked yet." }
+            }
+          },
+          "pacing": {
+            "type": "object",
+            "required": ["minIntervalMs", "own", "actionsPerDay", "actionsPerDayOwn", "minActionIntervalMs", "minActionIntervalOwn"],
+            "description": "Only on an account of a source with an account: how long the engine waits between the starts of two runs on it, and how often it may act on it.",
+            "properties": {
+              "minIntervalMs": { "type": "integer", "minimum": 0, "description": "In milliseconds: the person's own setting, else the source's (0 when the source states none)." },
+              "own": { "type": "boolean", "description": "Whether it is the person's own setting (PUT /accounts/{id}/pacing); false when it is the source's." },
+              "actionsPerDay": { "type": "integer", "minimum": 0, "maximum": 100, "description": "At most this many actions in any 24 hours: the person's own setting, else the source's; 0: no limit." },
+              "actionsPerDayOwn": { "type": "boolean", "description": "Whether actionsPerDay is the person's own setting." },
+              "minActionIntervalMs": { "type": "integer", "minimum": 0, "description": "The shortest time from one acting click to the next, in milliseconds: the person's own setting, else the source's; 0: no wait." },
+              "minActionIntervalOwn": { "type": "boolean", "description": "Whether minActionIntervalMs is the person's own setting." }
+            }
+          }
+        }
+      },
+      "Session": {
+        "type": "object",
+        "description": "The session state: what the engine last knew of the account's sign-in on its site. Not on a connection of an open source. It changes only on evidence: a sign-in that ended signed in, or a read's or try-out's account check that showed the account, signed out, another account or a robot check. A restart, a cancelled or failed sign-in, a read that failed for another reason and the log rolling on change nothing.",
+        "required": ["state", "since"],
+        "properties": {
+          "state": { "enum": ["signed-in", "signed-out", "other-account", "challenge", "never-signed-in"], "description": "`never-signed-in`: never seen signed in." },
+          "since": { "type": "string", "format": "date-time", "description": "When the engine first saw this state, without another in between; for `never-signed-in`, when the account was added." },
+          "evidence": {
+            "type": "object", "required": ["kind", "at"], "description": "The newest evidence of the state; none for `never-signed-in`.",
+            "properties": { "kind": { "enum": ["sign-in", "read", "try-out"] }, "at": { "type": "string", "format": "date-time" } }
+          }
+        }
+      },
+      "SignIn": {
+        "type": "object",
+        "required": ["id", "source", "state", "startedAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "source": { "type": "string" },
+          "account": { "type": "string", "description": "The account signed in to. A sign-in that adds one (POST /sign-ins) has it only once it ended signed in." },
+          "state": { "enum": ["open", "checking", "signed in", "refused", "failed", "cancelled"], "description": "`open` while the person signs in, `checking` after, then how it ended." },
+          "reason": { "$ref": "codes.json#/$defs/coded", "description": "How it ended, as a code with its values (codes.json), when not signed in." },
+          "page": {
+            "type": "object",
+            "required": ["host", "https"],
+            "description": "The page the sign-in browser shows: the host of its address (with its port when it has one; never a path or a query) and whether it is https. Kept current as the page moves (a site may send the person through other hosts), each change also a `sign-in state` event, a few seconds after the move. Absent until it is known, and while that browser shows no http(s) page. Not logged.",
+            "properties": { "host": { "type": "string" }, "https": { "type": "boolean" } }
+          },
+          "fill": {
+            "type": "object",
+            "required": ["username", "password"],
+            "description": "While the sign-in is open: what the guided fill (POST /sign-ins/{id}/fill) has to type. `username`: a login saved on the host holds one; `password`: it holds one, and that one was not filled in yet since the account was last signed in. Absent once the sign-in has ended.",
+            "properties": { "username": { "type": "boolean" }, "password": { "type": "boolean" } }
+          },
+          "startedAt": { "type": "string", "format": "date-time" },
+          "endedAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "ViewLink": {
+        "type": "object",
+        "required": ["socket", "expiresAt"],
+        "properties": {
+          "socket": { "type": "string", "description": "A path such as /view-socket/<one-time id>." },
+          "expiresAt": { "type": "string", "format": "date-time" }
+        }
+      },
+      "Operation": {
+        "type": "object",
+        "required": ["source", "id", "title", "description", "effect", "digest", "input", "output"],
+        "properties": {
+          "source": { "type": "string" },
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "effect": { "enum": ["read", "action"] },
+          "sends": { "type": "string", "description": "A read without an account (of an open source, or of a source with an account that reads it through the fetcher): which input goes to which service, in plain words." },
+          "sendsOut": { "const": true, "description": "An action only, when it sends something to someone else (a mail, a reply, a post; its package's `sendsOut`, source format 10): show the one warning line where the person puts it on Without asking." },
+          "language": { "type": "string", "description": "When a language was asked: the tag of the language title and sends are in (en when the package has no words for it), for a client to mark the text with." },
+          "digest": { "type": "string", "description": "SHA-256 over the source and the operation's file; after a change a read's earlier test and an action's last status no longer count, and an action is back on Ask first." },
+          "input": { "type": "object" },
+          "output": { "type": "object" },
+          "on": { "type": "array", "items": { "type": "string" }, "description": "The accounts the person has it switched on for (PUT /accounts/{id}/operations/{operation}), without an account Via MCP where it is only Via browser (held). An assistant may run a read or ask for an action only on these." },
+          "test": { "type": "object", "additionalProperties": { "$ref": "#/components/schemas/Test" }, "description": "A read only: per account id, its last test at this digest. An account without one was not tested since the read changed: show \"Not tested yet\"." },
+          "free": { "type": "array", "items": { "type": "string" }, "description": "An action only: the accounts it runs on without asking (Without asking, a standing grant that holds now); on the others it asks first." },
+          "last": { "type": "object", "additionalProperties": { "$ref": "#/components/schemas/LastAction" }, "description": "An action only: per account id, its last status: the latest of its runs at this digest that ended (done, failed or uncertain), a person's test or an assistant's. An account without one has not run it since the action changed." },
+          "versions": { "$ref": "#/components/schemas/OperationVersions" },
+          "pages": { "type": "object", "required": ["input", "most", "step"], "additionalProperties": false, "properties": { "input": { "type": "string" }, "most": { "type": "integer", "minimum": 2, "maximum": 500 }, "step": { "type": "integer", "minimum": 1, "maximum": 500 }, "key": { "type": "string" } }, "description": "A list read that reads the site page by page (its `more`), its limit from an input field with a maximum: that field (input), the most rows to ask for (most), the rows of one page (step: the field's default, else 25), and the field of a row that tells it from the others (key: its `more`'s key, when it names one). A larger limit reads again from the top, or on from a person's last read with its cursor (ReadResult.cursor). Absent on any other operation." }
+        }
+      },
+      "Test": {
+        "type": "object",
+        "required": ["at", "outcome"],
+        "properties": {
+          "at": { "type": "string", "format": "date-time" },
+          "outcome": { "enum": ["verified", "failed"] },
+          "reason": { "$ref": "codes.json#/$defs/reason", "description": "A failed test: why, as the read's result gives it (ReadResult.reason)." }
+        }
+      },
+      "TestAll": {
+        "type": "object",
+        "required": ["account", "state", "reads"],
+        "properties": {
+          "account": { "type": "string" },
+          "state": { "enum": ["none", "running", "done", "stopped"], "description": "`stopped`: the person stopped it, or a reason stopped the rest." },
+          "stopping": { "const": true, "description": "Only while `state` is `running` after a stop was asked for, until the in-flight read has ended." },
+          "startedAt": { "type": "string", "format": "date-time", "description": "When it started; not with `none`. A read's test after it is newer than what this Test all says of the read." },
+          "reads": { "type": "array", "items": { "$ref": "#/components/schemas/TestAllRead" }, "description": "Each read in the order it runs." }
+        }
+      },
+      "TestAllRead": {
+        "type": "object",
+        "required": ["operation", "state"],
+        "properties": {
+          "operation": { "type": "string" },
+          "state": { "enum": ["waiting", "running", "verified", "failed", "skipped", "nothing-to-test-with", "needs-a-value", "not-run"] },
+          "reason": { "type": "string", "description": "failed: as the read's result gives it (ReadResult.reason). not-run: signed-out, challenge, other-account, account removed, source removed, source withdrawn, stopped (by the person), read removed (the source was updated without it), or error." },
+          "needs": { "type": "string", "description": "skipped, nothing-to-test-with, and a read waiting for one: the read it takes a value from." },
+          "unlisted": { "type": "array", "items": { "type": "string" }, "description": "verified or failed: as the read's result gives it (ReadResult.unlisted)." }
+        }
+      },
+      "ReadSwitch": {
+        "type": "object",
+        "required": ["account", "operation", "on"],
+        "properties": {
+          "account": { "type": "string" },
+          "operation": { "type": "string" },
+          "on": { "type": "boolean" },
+          "test": { "$ref": "#/components/schemas/Test", "description": "A read: its last test on this account at the read's current digest; absent when there is none." },
+          "mode": { "enum": ["ask", "free"], "description": "An action only: `ask` (Ask first, the default): every run waits for the person's approval; `free` (Without asking): an assistant's ask runs at once, on a standing grant that holds now." },
+          "last": { "$ref": "#/components/schemas/LastAction", "description": "An action: its last status on this account at its current digest; absent when there is none." }
+        }
+      },
+      "SwitchRequest": {
+        "type": "object",
+        "minProperties": 1,
+        "properties": {
+          "on": { "type": "boolean" },
+          "mode": { "enum": ["ask", "free"], "description": "An action only. `free` needs `fields` and `signature`." },
+          "fields": { "type": "string", "description": "With `mode: \"free\"`: the standing grant's fields exactly as GET /accounts/{id}/operations/{operation}/grant gave them." },
+          "signature": { "type": "string", "description": "With `mode: \"free\"`: Ed25519 over the UTF-8 bytes of `fields`, base64url, by the device that sends this request: a person's." }
+        }
+      },
+      "StandingGrant": {
+        "type": "object",
+        "required": ["fields"],
+        "properties": {
+          "fields": { "type": "string", "description": "The RFC 8785 canonical JSON of {kind: \"standing\", engine, account: {id, source, name}, operation, digest, mode: \"free\", grantedAt}: the engine's identity, the account, the action and its digest now, and when the engine made them. Never an approval's fields: those have an input, a number and an expiry, and no kind." }
+        }
+      },
+      "LastAction": {
+        "type": "object",
+        "required": ["action", "status", "at"],
+        "properties": {
+          "action": { "type": "string", "description": "The action's id (GET /actions/{id})." },
+          "status": { "enum": ["done", "failed", "uncertain"] },
+          "at": { "type": "string", "format": "date-time", "description": "When it ended." }
+        }
+      },
+      "TryOutRequest": {
+        "type": "object",
+        "required": ["account", "operation"],
+        "properties": {
+          "account": { "type": "string" },
+          "operation": { "type": "string" },
+          "input": { "type": "object" },
+          "lookup": { "const": true, "description": "A lookup for a form on the device, not a test: it keeps nothing." },
+          "timeZone": { "type": "string", "maxLength": 60, "description": "The IANA time zone of the person who tests: the days a read's address names (`{days.<n>.<form>}`) and a calendar's window are counted in it, unless the source names its own. The engine's own zone when left out." }
+        }
+      },
+      "TestReadRequest": {
+        "type": "object",
+        "required": ["account"],
+        "properties": {
+          "account": { "type": "string", "description": "An account of an added source." },
+          "operation": { "type": "string", "description": "One of the source's own reads; or give draft." },
+          "draft": { "type": "object", "description": "A read as the source's `operations/<id>.json` would hold it, to try before it is proposed; checked with the source as it is added." },
+          "input": { "type": "object" },
+          "timeZone": { "type": "string", "maxLength": 60, "description": "The IANA time zone of the person the assistant works for: the days a read's address names (`{days.<n>.<form>}`) and a calendar's window are counted in it, unless the source names its own. The engine's own zone when left out." }
+        }
+      },
+      "TestRead": {
+        "type": "object",
+        "required": ["outcome"],
+        "properties": {
+          "outcome": { "enum": ["verified", "failed"] },
+          "reason": { "$ref": "codes.json#/$defs/reason" },
+          "detail": { "type": "string", "description": "Where it stopped, such as \"Step 2 (extract)\": never more, as the rest of a failure's words may hold what was read." },
+          "output": { "description": "The output's shape, never its values: per field its type (text, number, yes-no, time, address, picture, list, object, nothing), a text's length, a list's count and its items' fields with how many items have each." },
+          "end": { "type": "boolean" },
+          "page": { "type": "string", "description": "The page the read ended on, as its elements: tag, id, classes and a few attributes' names, each text a length; the same siblings counted once. Cut at 24 KB." },
+          "unlisted": { "type": "array", "items": { "type": "string" }, "description": "As a read's `unlisted`." }
+        }
+      },
+      "ReadResult": {
+        "type": "object",
+        "required": ["outcome"],
+        "properties": {
+          "outcome": { "enum": ["verified", "failed"] },
+          "output": { "type": "object" },
+          "end": { "type": "boolean" },
+          "partial": { "const": true, "description": "Only on a verified read whose server said it left something out (Via MCP, the operation's `partial`)." },
+          "cursor": { "type": "string", "description": "Only on a person's verified list read in the engine's browser that stopped before its end: the same read with a larger limit and this cursor goes on in the page it left, instead of from the top, while that page is open." },
+          "reason": { "$ref": "codes.json#/$defs/reason", "description": "Why it failed, a code of the closed list (codes.json): a read's reasons, and for an open source the fetcher's (format/README.md, \"An open source\")." },
+          "detail": { "type": "string", "description": "What was wrong in English, for the log and the assistant; a person reads the reason's words." },
+          "unlisted": { "type": "array", "items": { "type": "string" }, "description": "A read in the engine's browser, verified or failed: the origins its page asked for that the address filter refused because the source does not list them (`origins`, each entry exactly its address), sorted; absent when there were none. What the source's list may be missing: the team completes the list from these. The log's `refused` lines name them too (`unlisted`), also during a sign-in and an action." }
+        }
+      },
+      "TryOut": {
+        "type": "object",
+        "required": ["result"],
+        "properties": {
+          "result": { "$ref": "#/components/schemas/ReadResult" },
+          "test": { "$ref": "#/components/schemas/Test", "description": "The test as kept; none for a lookup." }
+        }
+      },
+      "ActionRequest": {
+        "type": "object",
+        "required": ["account", "operation", "input"],
+        "properties": {
+          "account": { "type": "string" },
+          "operation": { "type": "string" },
+          "input": { "type": "object" }
+        }
+      },
+      "Action": {
+        "type": "object",
+        "required": ["id", "status", "account", "source", "operation", "digest", "askedBy", "askedAt", "expiresAt", "fields", "input", "approvedBy", "deniedBy", "reason", "reasonInput", "detail", "receipt", "after", "settledBy", "askedAgain"],
+        "properties": {
+          "id": { "type": "string" },
+          "status": { "enum": ["pending", "denied", "expired", "running", "asking", "done", "failed", "uncertain"], "description": "`asking`: running, its MCP server waits on the person's answer to `elicitation`." },
+          "account": { "type": "string" },
+          "source": { "type": "string" },
+          "operation": { "type": "string" },
+          "digest": { "type": "string" },
+          "askedBy": { "type": "string", "description": "A device id, or token:<id> for an assistant." },
+          "askedAt": { "type": "string", "format": "date-time" },
+          "expiresAt": { "type": "string", "format": "date-time" },
+          "fields": { "type": "string", "description": "What a device signs to approve: the RFC 8785 canonical JSON of {account: {id, source, name}, digest, engine, expiresAt, inputSha256, nonce, operation}, and for a tool of an MCP server's account (source `mcp:<id>`) also `host`: where the call goes, exactly the WHATWG `URL.host` of the server's address as the person added it (lower case, IPv6 in brackets, the scheme's default port dropped): `https://MCP.Example:443/mcp` signs `mcp.example`, `https://mcp.example:8443/` signs `mcp.example:8443`, `http://[::1]:8080/` signs `[::1]:8080`. For a typed action on a gallery MCP server with workspaces (`mcp.context`), also `context`: the canonical JSON of the active workspace's `take` fields when one is active. For an account Via MCP (source format 19) also `host`, its source's server's, `tool`, the tool the call goes to (mcp-call.ts toolOf), and `sends`: the arguments the call sends (mcp-call.ts sendsOf), a value a lookup finds at run time never a text but the object `{\"$found\": \"<field>\"}`, and a text with such a value inside `{\"$join\": [<texts and $found objects in order>]}`, an object with a key of its own starting with `$` (from the input) as `{\"$literal\": <it>}`, everything else as the input gave it; a device shows them as what is sent, a `$found` as found when the call runs. For a person's MCP server, `operation` is the tool's own name, raw, or for a typed operation of the gallery entry at that address (source format 16) its id, whose `digest` pins the tool and the fixed `call` it is sent with, and `account.name` the server's fixed name (see McpServer.name), which a later listing never changes. A device refuses an MCP server's fields without `host`, or with one not in that form (empty, a space or a control character, upper case, a path, a user, an IPv6 address without brackets); a port stays only where the address's scheme does not drop it, so `mcp.example:443` is an http address's." },
+          "input": { "type": "string", "description": "The input as RFC 8785 canonical JSON; its UTF-8 bytes hash to inputSha256." },
+          "approvedBy": { "type": ["string", "null"] },
+          "deniedBy": { "type": ["string", "null"] },
+          "reason": { "anyOf": [{ "$ref": "codes.json#/$defs/reason" }, { "type": "null" }], "description": "Why it failed or is uncertain, a code of the closed list (codes.json); null otherwise." },
+          "reasonInput": { "type": ["string", "null"], "description": "The field of the approved input the reason is about: with `read-back`, the one the page showed otherwise, when the engine knows which; null otherwise." },
+          "detail": { "type": ["string", "null"], "description": "What was wrong in English, for the log and the assistant; a person reads the reason's words." },
+          "receipt": { "type": ["object", "null"] },
+          "after": { "type": ["string", "null"], "description": "An uncertain action: what the page showed after the click." },
+          "settledBy": { "type": ["string", "null"], "description": "The device that marked an uncertain action done or asked for it again." },
+          "askedAgain": { "type": ["string", "null"], "description": "The new action asked for in place of this uncertain one." },
+          "standing": { "const": true, "description": "Only on an action that ran on a standing grant (Without asking), without an approval of its own: `approvedBy` is then the device that gave the grant." },
+          "elicitation": {
+            "type": "object",
+            "required": ["id", "server", "message", "requestedSchema"],
+            "description": "Only on an asking action: the MCP server's question (form elicitation), shown to the person as an approval card with the server's own words. A form of no fields or of exactly one boolean field is answered from the approval and never asked. An action's receipt keeps each question's message and the answer under `elicitations`.",
+            "properties": {
+              "id": { "type": "string", "description": "This question's id: an answer names it, so one meant for an earlier question is refused." },
+              "server": { "type": "string", "description": "The server's name, as it gave it." },
+              "message": { "type": "string", "description": "The server's message, as it wrote it." },
+              "requestedSchema": { "type": "object", "description": "MCP's form: an object of primitive fields (text, number, boolean, an enum), with required." }
+            }
+          }
+        }
+      },
+      "ElicitationAnswer": {
+        "type": "object",
+        "required": ["question", "action"],
+        "additionalProperties": false,
+        "properties": {
+          "question": { "type": "string", "description": "The question's id (Action.elicitation.id) this answers." },
+          "action": { "enum": ["accept", "decline", "cancel"] },
+          "content": { "type": "object", "description": "With accept: the person's values, fitting the question's requestedSchema." }
+        }
+      },
+      "ApprovalRequest": {
+        "type": "object",
+        "required": ["fields", "signature"],
+        "properties": {
+          "fields": { "type": "string", "description": "The fields as signed: the action's `fields`, or with an earlier expiresAt." },
+          "signature": { "type": "string", "description": "Ed25519 over the UTF-8 bytes of `fields`, base64url, by the device that sends this request." }
+        }
+      },
+      "Settings": {
+        "type": "object",
+        "required": ["approvalExpiryMs"],
+        "properties": {
+          "approvalExpiryMs": { "type": "integer", "minimum": 1, "maximum": 21600000, "description": "How long a pending action waits for approval; 15 minutes by default." }
+        }
+      },
+      "TokenRequest": {
+        "type": "object",
+        "required": ["kind", "accounts"],
+        "properties": {
+          "kind": { "const": "run" },
+          "accounts": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+          "expiresInMs": { "type": "integer", "minimum": 1, "maximum": 86400000, "description": "24 hours by default, and at most." },
+          "scope": { "type": "string", "minLength": 1, "maxLength": 200, "description": "What the runs of one conversation share, named by the engine that issues the token (the assistant engine names a conversation's): an action one of its tokens asked for is seen by every token of the same engine and scope (`get_action`), so the conversation goes on after the person's approval. Without it, the token is a scope of its own." },
+          "person": { "const": true, "description": "A person waits for this token's reads (an item they opened). They go ahead of the account's other waiting runs and do not wait the source's time between runs, unless the site asked for a robot check since; the account's browser stays open a few minutes after." },
+          "timeZone": { "type": "string", "maxLength": 60, "description": "The IANA time zone of the person the runs are for: the days a read's address names (`{days.<n>.<form>}`) and a calendar's window are counted in it, unless the source names its own. The engine's own zone when left out." }
+        }
+      },
+      "Token": {
+        "type": "object",
+        "required": ["id", "kind", "accounts", "issuedBy", "issuedAt", "expiresAt", "state", "endedWhy"],
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "const": "run" },
+          "accounts": { "type": "array", "items": { "type": "string" } },
+          "issuedBy": { "type": "string" },
+          "issuedAt": { "type": "string", "format": "date-time" },
+          "expiresAt": { "type": "string", "format": "date-time" },
+          "state": { "enum": ["unused", "in use", "ended"] },
+          "endedWhy": { "type": ["string", "null"], "description": "session closed, expired or revoked." },
+          "scope": { "type": "string", "description": "The scope it was issued with, if any." },
+          "person": { "const": true, "description": "Issued for a person who waits." }
+        }
+      },
+      "IssuedToken": {
+        "type": "object",
+        "required": ["id", "kind", "accounts", "issuedBy", "issuedAt", "expiresAt", "state", "endedWhy", "token"],
+        "properties": {
+          "id": { "type": "string" },
+          "kind": { "const": "run" },
+          "accounts": { "type": "array", "items": { "type": "string" } },
+          "issuedBy": { "type": "string" },
+          "issuedAt": { "type": "string", "format": "date-time" },
+          "expiresAt": { "type": "string", "format": "date-time" },
+          "state": { "enum": ["unused", "in use", "ended"] },
+          "endedWhy": { "type": ["string", "null"], "description": "session closed, expired or revoked." },
+          "token": { "type": "string", "description": "The secret, shown once: give it to the assistant as its bearer token." },
+          "person": { "const": true, "description": "Issued for a person who waits." }
+        }
+      },
+      "McpTool": {
+        "type": "object",
+        "required": ["name", "title", "description", "input", "state", "on", "mode", "hints"],
+        "description": "A tool of an MCP server. `title`, `description` and `input` are what the person switched on (for a new tool, what the server lists): the server's own words, never reviewed by Your Canvas; only these reach an assistant. Bounded as listed: a tool whose name is longer than 128 characters or whose input schema takes more than 32 KiB (canonical JSON) is not taken, its title is cut at 200 characters and its description at 4000.",
+        "properties": {
+          "name": { "type": "string" },
+          "title": { "type": "string" },
+          "description": { "type": "string" },
+          "input": { "type": "object", "description": "The tool's input schema, as the server gave it." },
+          "digest": {
+            "type": "string",
+            "description": "SHA-256 over the canonical JSON of the tool's name, title, description and input schema, as switched on; absent for a tool never switched on."
+          },
+          "state": {
+            "enum": ["active", "new", "changed", "removed"],
+            "description": "`active`: the server lists it as it was switched on; `new`: never switched on (a tool added after the server's first listing starts off); `changed`: the server lists it otherwise, see `listed` (it went off, on `ask`); `removed`: the server no longer lists it (off)."
+          },
+          "on": { "type": "boolean" },
+          "mode": {
+            "enum": ["ask", "free"],
+            "description": "`ask` (Ask first, the default): every call waits for the person's approval; `free` (Without asking): a call runs at once, always, except in an assistant's preview of a widget, which calls no tool of an MCP server. The answer of a call without asking is taken up to 256 KiB (its JSON); a larger one fails the read with reason `mcp too large`. An action's receipt keeps up to 64 KiB of the answer for 30 days, then only its size and SHA-256."
+          },
+          "hints": {
+            "type": "object",
+            "properties": { "readOnly": { "type": "boolean" }, "destructive": { "type": "boolean" } },
+            "description": "What the server says the tool does (its annotations): a help for grouping, never trusted."
+          },
+          "listed": {
+            "type": "object",
+            "required": ["title", "description", "input", "digest"],
+            "properties": {
+              "title": { "type": "string" },
+              "description": { "type": "string" },
+              "input": { "type": "object" },
+              "digest": { "type": "string" }
+            },
+            "description": "A new or changed tool: as the server lists it now, and the digest to switch that on with."
+          }
+        }
+      },
+      "McpServer": {
+        "type": "object",
+        "required": ["account", "url", "name", "addedAt", "listedAt", "problem", "keyed", "tools"],
+        "description": "A person's MCP server at an address: an account of its own (`kind: mcp`). Not reviewed by Your Canvas.",
+        "properties": {
+          "account": { "type": "string" },
+          "url": { "type": "string" },
+          "name": {
+            "type": "string",
+            "description": "Fixed: the name the person gave, else the server's own at its first listing (its `initialize` title or name; its host until then), which no later listing changes."
+          },
+          "addedAt": { "type": "string", "format": "date-time" },
+          "listedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When its tools were last listed; null before a listing worked."
+          },
+          "problem": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": ["code"],
+                "properties": { "code": { "type": "string" } },
+                "description": "A code of contracts/codes.json, with its values."
+              },
+              { "type": "null" }
+            ],
+            "description": "Why the last try to reach it failed (`mcp needs key`, `mcp unreachable`, `mcp home network`, ...); null when it worked."
+          },
+          "keyed": { "type": "boolean", "description": "Whether the host put a key on the last listing's requests." },
+          "tools": { "type": "array", "items": { "$ref": "#/components/schemas/McpTool" } },
+          "context": {
+            "type": "object",
+            "required": ["choices"],
+            "description": "Only on a gallery MCP server whose sign-in may hold more than one workspace (`mcp.context`): the workspaces seen in this sign-in and the one chosen.",
+            "properties": {
+              "choices": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["id", "name"],
+                  "properties": {
+                    "id": { "type": "string" },
+                    "name": { "type": "string" },
+                    "detail": { "type": "string" }
+                  }
+                }
+              },
+              "chosen": { "type": "string", "description": "The id of the chosen workspace, when one was chosen and holds now (or the only one when the sign-in holds one). Absent when the person still has to choose." }
+            }
+          }
+        }
+      },
+      "McpProbe": {
+        "type": "object",
+        "required": ["url", "problem"],
+        "properties": {
+          "url": { "type": "string" },
+          "name": { "type": "string" },
+          "tools": { "type": "integer" },
+          "problem": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": ["code"],
+                "properties": { "code": { "type": "string" } },
+                "description": "A code of contracts/codes.json, with its values."
+              },
+              { "type": "null" }
+            ]
+          }
+        },
+        "description": "What a server at an address says before it is added: its name and how many tools it lists, or why it could not be read (`mcp needs key`: it asks for a key, which the host keeps for a server once it is added)."
+      },
+      "LogLine": {
+        "type": "object",
+        "required": ["id", "at", "who", "event", "detail"],
+        "properties": {
+          "id": { "type": "integer" },
+          "at": { "type": "string", "format": "date-time" },
+          "who": { "type": "string" },
+          "event": { "type": "string" },
+          "detail": { "type": ["object", "null"], "description": "Per event. `refused`: the request or address the engine refused (`by` gate or filter, `method`, `address` without its query) and, when the address filter refused it because the source does not list it, its origin as `unlisted`." }
+        }
+      }
+    }
+  }
+}

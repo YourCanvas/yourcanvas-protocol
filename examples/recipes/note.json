@@ -1,0 +1,5 @@
+{ "size": "wide",
+  "view": { "type": "col", "gap": "sm", "children": [
+    { "type": "text", "role": "display", "lines": 2, "parts": [{ "local": "greeting" }, ", ", { "local": "name" }, "."] },
+    { "type": "text", "role": "body", "lines": 2, "parts": [{ "count": { "$from": "inbox", "path": "items", "where": { "field": "waiting" } } }, " people waiting on you"] } ] },
+  "sample": { "inbox": { "items": [ { "waiting": true }, { "waiting": true }, { "waiting": false } ] } } }

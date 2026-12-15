@@ -1,0 +1,12 @@
+{
+  "operations": {
+    "featured.today": {
+      "title": "Het uitgelichte artikel van vandaag (Engelstalig)",
+      "sends": "De datum van vandaag gaat naar Wikipedia (en.wikipedia.org), dat hem samen met je internetadres ziet."
+    },
+    "onthisday.list": {
+      "title": "Op deze dag (Engelstalig)",
+      "sends": "De datum van vandaag gaat naar Wikipedia (en.wikipedia.org), dat hem samen met je internetadres ziet."
+    }
+  }
+}

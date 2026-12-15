@@ -1,0 +1,18 @@
+{
+  "id": "outages",
+  "name": "Power outages",
+  "category": "home",
+  "kind": "open",
+  "countries": ["NL"],
+  "operationOrigins": [
+    "https://services1.arcgis.com"
+  ],
+  "credit": {
+    "text": "Outages from Liander",
+    "licence": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "pacing": {
+    "minIntervalMs": 5000,
+    "minRefetchMs": 300000
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "id": "reddit",
+  "name": "Reddit",
+  "category": "social",
+  "origins": ["https://old.reddit.com", "https://www.redditstatic.com", "https://www.redditmedia.com", "https://i.redd.it"],
+  "loginOrigins": ["https://www.google.com", "https://www.gstatic.com"],
+  "operationOrigins": ["https://old.reddit.com"],
+  "login": { "url": "https://old.reddit.com/" },
+  "account": { "page": "#header span.user > a[href*='/user/']" },
+  "signedOut": "#header span.user a.login-required, form#login_login-main",
+  "pacing": { "minIntervalMs": 5000 }
+}

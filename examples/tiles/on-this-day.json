@@ -1,0 +1,2 @@
+{ "label": "On this day", "view": { "type": "text", "role": "head", "value": { "$result": "markdown" }, "lines": 3 },
+  "size": "small" }

@@ -1,0 +1,18 @@
+{
+  "id": "energy-prices",
+  "name": "Energy prices",
+  "category": "money",
+  "kind": "open",
+  "countries": ["NL"],
+  "operationOrigins": [
+    "https://api.energyzero.nl"
+  ],
+  "credit": {
+    "text": "Prices from EnergyZero",
+    "licence": "https://www.energyzero.nl/algemene-voorwaarden"
+  },
+  "pacing": {
+    "minIntervalMs": 2000,
+    "minRefetchMs": 1800000
+  }
+}

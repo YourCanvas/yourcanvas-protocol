@@ -1,0 +1,12 @@
+{ "label": "r/Utrecht", "size": "square",
+  "view": { "type": "repeat", "items": { "$from": "posts", "path": "items" }, "divide": true, "fill": true, "more": "{n} more today",
+    "item": { "type": "row", "gap": "sm", "align": "start", "tap": "open", "children": [
+      { "type": "col", "gap": "xs", "grow": true, "children": [
+        { "type": "text", "role": "title", "lines": 2, "value": { "$item": "title" } },
+        { "type": "text", "role": "meta", "lines": 1, "parts": [{ "$item": "score", "as": "number" }, " points · ", { "$item": "comments", "as": "number" }, " comments · ", { "$item": "created", "as": "relative" }] } ] },
+      { "type": "image", "picture": { "$item": "thumbnail", "as": "picture" }, "fit": "square", "priority": "low" } ] } },
+  "sample": { "posts": { "items": [
+    { "title": "Nieuwe fietsenstalling bij Vredenburg is eindelijk open", "score": 412, "comments": 87, "created": "2026-12-05T06:00:00Z", "thumbnail": "1111111111111111111111111111111111111111111111111111111111111111" },
+    { "title": "Gevonden: grijze kat bij de Oudegracht, wie mist hem?", "score": 230, "comments": 19, "created": "2026-12-05T04:00:00Z", "thumbnail": "2222222222222222222222222222222222222222222222222222222222222222" },
+    { "title": "Werkzaamheden Catharijnesingel: brug dicht tot februari", "score": 98, "comments": 41, "created": "2026-12-05T01:00:00Z", "thumbnail": "3333333333333333333333333333333333333333333333333333333333333333" },
+    { "title": "Waar kan ik zondagochtend goed ontbijten in Lombok?", "score": 156, "comments": 64, "created": "2026-12-05T03:00:00Z", "thumbnail": "4444444444444444444444444444444444444444444444444444444444444444" } ] } } }

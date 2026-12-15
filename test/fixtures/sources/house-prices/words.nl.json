@@ -1,0 +1,13 @@
+{
+  "name": "Huizenprijzen",
+  "operations": {
+    "change.months": {
+      "title": "Hoeveel duurder dan een jaar eerder, per maand",
+      "sends": "Niets van jou: yourcanvas vraagt het CBS (datasets.cbs.nl) om de landelijke cijfers, en het CBS ziet je internetadres."
+    },
+    "price.months": {
+      "title": "De gemiddelde verkoopprijs per maand",
+      "sends": "Niets van jou: yourcanvas vraagt het CBS (datasets.cbs.nl) om de landelijke cijfers, en het CBS ziet je internetadres."
+    }
+  }
+}

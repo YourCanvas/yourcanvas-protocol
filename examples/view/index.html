@@ -1,0 +1,932 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Widgets from building blocks: the renderer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../src/view/view.css">
+<style>
+@font-face{font-family:"Bricolage Grotesque";src:url("/fonts/bricolage-grotesque-latin-opsz-normal.woff2") format("woff2");font-weight:200 800;font-display:block}
+@font-face{font-family:"Instrument Sans";src:url("/fonts/instrument-sans-latin-wght-normal.woff2") format("woff2");font-weight:400 700;font-display:block}
+html,body{margin:0}body{background:#0b0d13;color:#fff;font:400 15px/1.5 "Instrument Sans",system-ui,sans-serif}
+.frame{position:relative;width:1440px;height:900px;overflow:hidden}
+.frame.phone{width:390px;height:844px}
+.wall{position:absolute;inset:0}
+.wall.photo{background:url("/wall/lake-mcdonald.jpg") 50% 60%/cover}
+.wall.photo::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(14,18,28,.3),rgba(14,18,28,.12) 40%,rgba(14,18,28,.38))}
+.wall.accent{background:#F8EBB8}
+.top{position:absolute;left:36px;right:36px;top:18px;height:44px;display:flex;align-items:center;gap:22px;font-weight:600;font-size:17px;color:#fff;z-index:2}
+.look-paper .top{color:#1C1B18}
+.top .name{border-bottom:2px solid currentColor;padding-bottom:4px}
+.grid{position:absolute;left:36px;right:36px;top:84px;bottom:28px;display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(4,1fr);gap:16px}
+.phone .grid{left:16px;right:16px;top:104px;bottom:auto;grid-template-columns:repeat(2,1fr);grid-template-rows:none;grid-auto-rows:170px;gap:12px}
+.phone .top{left:20px;right:20px;top:52px}
+.cell{position:relative;min-width:0;min-height:0}
+.sheet{position:absolute;inset:0;padding:60px 36px;display:grid;grid-template-columns:repeat(6,200px);grid-auto-rows:186px;gap:16px;align-content:start}
+.sheet .lbl{position:absolute;top:-24px;left:4px;font-size:12.5px;font-weight:600;color:rgba(255,255,255,.88)}
+.look-paper .sheet .lbl{color:#1C1B18}
+.mk{width:20px;height:20px;display:grid;place-items:center;font:700 11px/1 "Instrument Sans";border-radius:6px}
+#check{position:absolute;left:0;top:0}
+.as-client .yc-w-hd{min-height:22px;padding-right:32px}
+</style></head><body>
+<pre id="verdict" hidden></pre>
+<script type="module">
+const q = new URLSearchParams(location.search);
+const dist = q.get("dist") ?? "../../dist";
+const { renderView, renderWidget, fit, fitFindings, textCut } = await import(`${dist}/view/render.js`);
+const { resolveView } = await import(`${dist}/widget/resolve.js`);
+
+const NAMES = ["note", "people", "figure", "feed", "status", "forecast", "timeline", "media", "morning", "checklist", "compare"];
+const MARKS = { people: ["#fff", "#c5221f", "M"], feed: ["#ff6600", "#fff", "Y"], media: ["#ff4500", "#fff", "r"], figure: ["#2a7146", "#fff", "€"], status: ["#3a4560", "#fff", "S"],
+  timeline: ["#1C1B18", "#fff", "G"], forecast: ["#3478D6", "#fff", "☀"], checklist: ["#FFD84A", "#1C1B18", "✓"], morning: ["#FFC917", "#003082", "NS"], compare: ["#3a4560", "#fff", "%"] };
+const FRESH = { people: "6 min", feed: "12 min", status: "2 min", forecast: "10 min", timeline: "30 min", media: "40 min", morning: "now", figure: "1 h" };
+const WALLS = ["city-blue-hour", "misty-forest", "valley-cloud", "sea-of-cloud", "denali", "lake-mcdonald"];
+const NOW = Date.parse("2026-12-05T07:40:00Z");
+const OPTIONS = {
+  lang: "en-GB", timeZone: "Europe/Amsterdam", now: NOW,
+  locals: { greeting: "Good morning", name: "Anna", day: "Friday" },
+  picture: (id) => `/wall/${WALLS[parseInt(id[0], 16) % WALLS.length]}.jpg`,
+  photo: (id) => `/wall/${id}.jpg`,
+};
+const recipes = Object.fromEntries(await Promise.all(NAMES.map(async (n) => [n, await (await fetch(`../recipes/${n}.json`)).json()])));
+const resolved = Object.fromEntries(NAMES.map((n) => [n, resolveView(recipes[n].view, { result: { json: { steps: recipes[n].sample } }, now: NOW, timeZone: "Europe/Amsterdam" })]));
+// Fit measures text, so the fonts are loaded first: ready alone resolves before any text asked for them.
+await Promise.all(['300 40px "Bricolage Grotesque"', '400 19px "Bricolage Grotesque"', '400 14px "Instrument Sans"', '650 14px "Instrument Sans"'].map((f) => document.fonts.load(f)));
+await document.fonts.ready;
+
+const mark = (n) => { const m = MARKS[n]; if (!m) return undefined; const s = document.createElement("span"); s.className = "mk"; s.style.background = m[0]; s.style.color = m[1]; s.textContent = m[2]; return s; };
+const widget = (n, cell) => renderWidget(resolved[n], cell, { label: recipes[n].label, sub: recipes[n].sub, fresh: FRESH[n], mark: mark(n), bare: n === "note" }, OPTIONS);
+const px = (w, h) => [w * 200 + (w - 1) * 16, h * 186 + (h - 1) * 16];
+
+const look = q.get("look") === "paper" ? "paper" : "glass";
+const frame = (phone) => {
+  const f = document.createElement("div");
+  f.className = `frame look-${look}${phone ? " phone" : ""}`;
+  f.innerHTML = `<div class="wall ${look === "paper" ? "accent" : "photo"}"></div><div class="top"><span class="name">Morning ▾</span></div>`;
+  document.body.append(f);
+  return f;
+};
+const place = (grid, n, col, row) => { const c = document.createElement("div"); c.className = "cell"; c.style.gridColumn = col; c.style.gridRow = row; grid.append(c); return [n, c]; };
+
+if (q.get("check")) {
+  const host = document.createElement("div");
+  host.id = "check";
+  document.body.append(host);
+  const failures = [];
+  let drawn = 0;
+  for (const l of ["glass", "paper"]) {
+    host.className = `look-${l}`;
+    for (const n of NAMES) for (let w = 1; w <= 4; w++) for (let h = 1; h <= 4; h++) {
+      const [W, H] = px(w, h);
+      const cell = document.createElement("div");
+      cell.style.cssText = `width:${W}px;height:${H}px;position:relative`;
+      host.replaceChildren(cell);
+      // Fit rewrites a text's words in place: a text node replaced is a change to the page's structure, which a page's
+      // :has() rules make it restyle whole each time.
+      const replaced = new MutationObserver(() => {});
+      replaced.observe(cell, { childList: true, subtree: true });
+      const el = widget(n, cell);
+      if (replaced.takeRecords().some((r) => [...r.removedNodes].some((x) => x.nodeType === Node.TEXT_NODE))) failures.push(`${l} ${n} ${w}x${h}: fit replaced a text's words instead of rewriting them`);
+      replaced.disconnect();
+      drawn++;
+      for (const why of measure(el)) failures.push(`${l} ${n} ${w}x${h}: ${why}`);
+    }
+  }
+  const probe = document.createElement("div");
+  host.replaceChildren(probe);
+  renderView({ type: "col", children: [{ type: "text", role: "body", parts: [{ value: { as: "text", value: "<img src=x onerror=alert(1)>" } }] }, { type: "badge", parts: [{ text: "<b>x</b>" }] }] }, probe, OPTIONS);
+  const markup = probe.querySelector("img, b") !== null || !probe.textContent.includes("<img src=x onerror=alert(1)>");
+  if (markup) failures.push("a value became markup");
+  // No browser hyphenates a capitalised word in English of its own accord, so fit gives it soft hyphens.
+  for (const [lang, name, hyphen] of [["en-GB", "Rijkswaterstaat", true], ["en-GB", "Stadsbeheer Amsterdam", false], ["en-GB", "Rijkswaterstaatverkeersinformatiedienst", true]]) {
+    const narrow = document.createElement("div");
+    narrow.style.cssText = "width:131px;height:186px;position:relative";
+    host.className = "look-glass";
+    host.replaceChildren(narrow);
+    const card = renderWidget({ type: "repeat", fill: true, total: 1, items: [{ block: { type: "row", gap: "sm", align: "start", children: [
+      { type: "avatar", name: { as: "text", value: name }, size: "sm", priority: "low" },
+      { type: "col", gap: "xs", grow: true, children: [{ type: "text", role: "title", lines: 2, parts: [{ value: { as: "text", value: name } }] }] }] } }] }, narrow, { label: "Timeline" }, { ...OPTIONS, lang });
+    const t = card.querySelector(".yc-it .yc-r-title");
+    const text = t.firstChild?.data ?? "";
+    // The first letter on the second line, by its last box: a range at the start of a line has one at the end of the line before too.
+    const top = (i) => { const r = document.createRange(); r.setStart(t.firstChild, i); r.setEnd(t.firstChild, i + 1); return [...r.getClientRects()].at(-1)?.top ?? -1; };
+    const at = [...text].findIndex((c, i) => i > 0 && !/[\s\u00ad]/u.test(c) && top(i) > top(0) + 2);
+    const before = at < 0 ? "" : text.slice(0, at).replace(/\s+$/u, "");
+    const word = before.split(/\s/u).at(-1).replaceAll("\u00ad", ""), rest = at < 0 ? "" : text.slice(at).split(/\s/u)[0].replaceAll("\u00ad", "");
+    const inWord = at >= 0 && !/\s/u.test(text[at - 1]);
+    if (at < 0) failures.push(`probe ${lang} "${name}" in a narrow column: on one line, so it tests nothing`);
+    else if (hyphen && !(inWord && text[at - 1] === "\u00ad" && [...word].length >= 4 && [...rest].length >= 4)) failures.push(`probe ${lang} "${name}" in a narrow column: breaks as "${word}/${rest}", not at a hyphen with four letters on each side`);
+    else if (!hyphen && inWord) failures.push(`probe ${lang} "${name}" in a narrow column: breaks inside a word, as "${word}/${rest}"`);
+    if ((t.dataset.whole ?? text).replaceAll("\u00ad", "") !== name) failures.push(`probe ${lang} "${name}": its words changed to "${text}"`);
+    if (t.dataset.whole !== undefined && t.title !== name) failures.push(`probe ${lang} "${name}": cut, its title is "${t.title}"`);
+  }
+  for (const s of [0.9995, 0.985]) {
+    const risen = document.createElement("div");
+    risen.style.cssText = `width:320px;height:264px;position:relative;transform:scale(${s});transform-origin:0 0`;
+    host.className = "look-glass";
+    host.replaceChildren(risen);
+    const card = renderWidget({ type: "col", gap: "sm", children: [{ type: "col", gap: "none", priority: "low", children: [{ type: "text", role: "title", tone: "bad", lines: 2, parts: [{ text: "Open: Label creation is slow" }] }] },
+      { type: "table", total: 2, divide: true, columns: [{ header: "Incident" }, { header: "State" }], rows: ["Label creation is slow", "Delayed webhooks"].map((t) => ({ cells: [{ as: "text", value: t }, { as: "text", value: "open" }], tones: [null, "bad"] })) }] }, risen, { label: "Incidents" }, OPTIONS);
+    const head = card.querySelector(".yc-r-title").textContent;
+    if (head !== "Open: Label creation is slow") failures.push(`probe scaled by ${s}: a headline that fits is cut to "${head}"`);
+  }
+  const rgba = (c) => { const n = c.match(/[\d.]+/g).map(Number); return [n[0], n[1], n[2], n[3] ?? 1]; };
+  const over = (top, under) => top.slice(0, 3).map((c, i) => c * top[3] + under[i] * (1 - top[3]));
+  const lum = (c) => c.slice(0, 3).map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  const bad = { type: "col", children: [{ type: "text", role: "title", tone: "bad", parts: [{ text: "Open: label creation is slow" }] },
+    { type: "row", children: [{ type: "text", role: "body", grow: true, parts: [{ text: "Mollie" }] }, { type: "text", role: "meta", tone: "bad", parts: [{ text: "slow" }] }, { type: "badge", tone: "bad", parts: [{ text: "down" }] }, { type: "delta", value: { as: "number", value: -4 }, better: "up" }] }] };
+  for (const l of ["glass", "paper"]) {
+    host.className = `look-${l}`;
+    const pane = document.createElement("div");
+    pane.style.cssText = "width:416px;height:186px;position:relative";
+    host.replaceChildren(pane);
+    const card = renderWidget(bad, pane, { label: "Status" }, OPTIONS);
+    const words = [...card.querySelectorAll(".yc-tn-bad")];
+    if (words.length !== 4) failures.push(`${l} probe red words: ${words.length} of 4 drawn red`);
+    const narrow = document.createElement("div");
+    narrow.style.cssText = "width:172px;height:186px;position:relative";
+    host.append(narrow);
+    const states = renderWidget({ type: "table", total: 1, rows: [{ cells: [{ as: "text", value: "Backup" }, { as: "text", value: "Failed" }], tones: [null, "bad"] }], columns: [{ header: "Job" }, { header: "State" }] }, narrow, { label: "Jobs" }, OPTIONS);
+    if (!states.querySelector(".yc-td.yc-tn-bad")?.getClientRects().length) failures.push(`${l} probe red words: a narrow table loses its red state's column`);
+    const code = document.createElement("div");
+    code.style.cssText = "width:172px;height:186px;position:relative";
+    host.append(code);
+    const long = renderWidget({ type: "col", children: [{ type: "text", role: "body", tone: "bad", parts: [{ text: "ERR_CONNECTION_TIMED_OUT_WHILE_RETRYING" }] }] }, code, { label: "Errors" }, OPTIONS);
+    const word = long.querySelector(".yc-tn-bad");
+    if (word.getBoundingClientRect().right > long.getBoundingClientRect().right - 1 || word.scrollWidth > word.clientWidth + 1) failures.push(`${l} probe red words: a long red word runs past its column`);
+    const past = document.createElement("div");
+    past.style.cssText = "width:416px;height:186px;position:relative";
+    host.append(past);
+    const moments = renderWidget({ type: "timeline", total: 1, items: [{ time: { as: "time", value: "2026-12-01T09:12:00Z" }, past: true, block: { type: "col", gap: "none", children: [
+      { type: "text", role: "title", tone: "bad", parts: [{ text: "Breaking: v6.0 drops Node 22" }] }, { type: "text", role: "meta", parts: [{ text: "Upgrade notes inside" }] },
+      { type: "text", role: "meta", tone: "off", parts: [{ text: "Yanked" }] }] } }] }, past, { label: "Releases" }, OPTIONS);
+    const alpha = (cs) => Number(cs.opacity) * Number(/opacity\(([\d.]+)\)/.exec(cs.filter)?.[1] ?? 1);
+    const faded = (e, pseudo) => { let o = pseudo ? alpha(getComputedStyle(e, pseudo)) : 1; for (let a = e; a && a !== moments; a = a.parentElement) o *= alpha(getComputedStyle(a)); return Math.round(o * 100) / 100; };
+    const [red, quiet, off, rail] = ["red", "meta", "off", "rail"].map((k) => moments.querySelector({ red: ".yc-tn-bad", meta: ".yc-r-meta:not(.yc-tn-off)", off: ".yc-tn-off", rail: ".yc-rail" }[k]));
+    const it = red.closest(".yc-it");
+    const got = [faded(red), faded(quiet), faded(off), faded(rail), faded(it, "::before"), faded(it, "::after")];
+    if (JSON.stringify(got) !== JSON.stringify([1, 0.6, 0.42, 0.6, 0.6, 0.6])) failures.push(`${l} probe red words: a past moment fades red, quiet, off, rail, dot and line by ${got.join(", ")}`);
+    const dotOnly = document.createElement("div");
+    dotOnly.style.cssText = "width:416px;height:186px;position:relative";
+    host.append(dotOnly);
+    const dotted = renderWidget({ type: "timeline", total: 1, items: [{ time: { as: "time", value: "2026-12-01T09:12:00Z" }, past: true, block: { type: "row", children: [{ type: "dot", tone: "bad" }, { type: "text", role: "title", parts: [{ text: "Deploy failed" }] }] } }] }, dotOnly, { label: "Deploys" }, OPTIONS);
+    if (Number(getComputedStyle(dotted.querySelector(".yc-it")).opacity) !== 0.6) failures.push(`${l} probe red words: a past moment with only a red dot is not faded whole`);
+    const redWord = moments.querySelector(".yc-tn-bad");
+    redWord.hidden = true;
+    fit(moments, OPTIONS);
+    if (Number(getComputedStyle(it).opacity) !== 0.6 || faded(it, "::before") !== 0.6) failures.push(`${l} probe red words: a past moment whose red words are hidden is not faded whole`);
+    redWord.hidden = false;
+    fit(moments, OPTIONS);
+    if (faded(redWord) !== 1 || faded(quiet) !== 0.6) failures.push(`${l} probe red words: red words shown again fade by ${faded(redWord)}, the rest by ${faded(quiet)}`);
+    const many = document.createElement("div");
+    many.style.cssText = "width:416px;height:186px;position:relative";
+    host.append(many);
+    const day = renderWidget({ type: "timeline", total: 6, items: [0, 1, 2, 3, 4, 5].map((i) => ({ time: { as: "time", value: `2026-12-05T${10 + i}:00:00Z` }, past: false, block: { type: "text", role: "title", parts: [{ text: `Meeting ${i + 1}` }] } })) }, many, { label: "Today" }, OPTIONS);
+    const moment = [...day.querySelectorAll(".yc-it")];
+    const last = moment.findIndex((m, i) => !m.hidden && moment[i + 1]?.hidden);
+    const lineOf = (m) => getComputedStyle(m, "::after").height;
+    if (last < 1) failures.push(`${l} probe timeline end: it shows ${moment.filter((m) => !m.hidden).length} of 6 moments`);
+    else if (lineOf(moment[last]) !== "10px" || lineOf(moment[last - 1]) === "10px") failures.push(`${l} probe timeline end: the line under the last moment shown is ${lineOf(moment[last])}, above it ${lineOf(moment[last - 1])}`);
+    const cnt = day.querySelector(".yc-w-hd > .yc-cnt");
+    if (!cnt || cnt.hidden || !cnt.parentElement.classList.contains("yc-counted")) failures.push(`${l} probe timeline end: the header's count is ${cnt?.hidden ? "hidden" : "shown"} and its header ${cnt?.parentElement.classList.contains("yc-counted") ? "says" : "does not say"} it counts`);
+    const prices = document.createElement("div");
+    prices.style.cssText = "width:416px;height:186px;position:relative";
+    host.append(prices);
+    const priced = renderWidget({ type: "table", total: 3, columns: [{ header: "Station" }, { header: "Price" }], rows: [["Tango", 1.919], ["Shell", 2.049], ["Esso", null]].map(([name, euro]) => ({ cells: [{ as: "text", value: name }, euro === null ? { as: "text", value: "" } : { as: "amount", value: euro, currency: "EUR" }], tones: [null, null] })) }, prices, { label: "Euro95" }, OPTIONS);
+    const [head, cell] = [priced.querySelector('.yc-th [data-col="1"]'), priced.querySelector('.yc-items [data-col="1"]')];
+    const inked = (n) => { const r = document.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect(); };
+    if (Math.abs(inked(head).right - inked(cell).right) > 1 || Math.abs(inked(priced.querySelector('.yc-th [data-col="0"]')).left - inked(priced.querySelector('.yc-items [data-col="0"]')).left) > 1) failures.push(`${l} probe table header: "Price" ends at ${Math.round(inked(head).right)}, its values at ${Math.round(inked(cell).right)}`);
+    for (const [wall, rgb] of [["white", [255, 255, 255]], ["black", [0, 0, 0]]]) {
+      if (l === "paper" && wall === "black") continue;
+      const behind = over(rgba(getComputedStyle(card).backgroundColor), rgb);
+      for (const t of words) {
+        const back = over(rgba(getComputedStyle(t).backgroundColor), behind);
+        const r = ratio(rgba(getComputedStyle(t).color), back);
+        if (!(r >= 4.5)) failures.push(`${l} probe red words on a ${wall} wall: ${JSON.stringify(t.textContent)} is ${r.toFixed(2)}:1`);
+      }
+    }
+  }
+  for (const [fitted, alone] of [[false, false], [true, false], [false, true]]) {
+    const pane = document.createElement("div");
+    pane.style.cssText = "width:400px;height:400px;position:relative";
+    host.replaceChildren(pane);
+    const image = { type: "image", picture: { as: "picture", value: "c".repeat(64) }, fit: "wide" };
+    const view = renderView(alone ? image : { type: "col", gap: "md", children: [{ type: "text", role: "head", parts: [{ text: "Fixed scopes beat hourly retainers" }] }, image, { type: "text", role: "meta", parts: [{ text: "612 points" }] }] }, pane, { ...OPTIONS, picture: () => "data:image/png;base64,iVBORw0KGgo=" });
+    if (fitted) fit(view);
+    const img = view.matches(".yc-img") ? view : view.querySelector(".yc-img");
+    await new Promise((done) => { img.addEventListener("error", done); img.addEventListener("load", done); setTimeout(done, 3000); });
+    await new Promise((done) => setTimeout(done, 0));
+    if (!fitted && img.getClientRects().length) failures.push(`a picture that fails to load takes ${Math.round(img.getBoundingClientRect().height)}px in a view not fitted${alone ? ", as the whole view" : ""}`);
+    if (fitted && !img.getClientRects().length) failures.push("a picture that fails to load after fit leaves its place empty");
+  }
+  const v = (value, as = "text") => ({ value: { as, value } });
+  const row = (i) => ({ block: { type: "text", role: "body", lines: 1, parts: [v(`Row ${i + 1}`)] } });
+  const post = (i) => ({ block: { type: "row", gap: "sm", align: "start", children: [
+    { type: "avatar", name: { as: "text", value: `Rijkswaterstaat ${i}` }, picture: null, size: "sm", priority: "low" },
+    { type: "col", gap: "xs", grow: true, children: [
+      { type: "text", role: "title", lines: 1, parts: [v(i ? "Gemeente Utrecht" : "Rijkswaterstaat")] },
+      { type: "text", role: "meta", lines: 1, priority: "low", parts: [v("@rijkswaterstaat · 35 min ago")] },
+      { type: "text", role: "body", lines: 3, parts: [v("A2 bij Maarssen vannacht dicht van 22:00 tot 05:00 voor onderhoud. Rijd om via de A27 of neem de trein.")] },
+      { type: "row", gap: "sm", wrap: true, priority: "low", children: ["12 replies", "48 reposts", "96 likes"].map((t) => ({ type: "text", role: "meta", lines: 1, parts: [{ text: t }] })) }] },
+    { type: "image", picture: { as: "picture", value: "a".repeat(64) }, fit: "square", priority: "low" }] } });
+  const posts = { type: "repeat", fill: true, divide: true, total: 6, more: "{n} more", items: [...Array(6).keys()].map(post) };
+  const mail = (i) => ({ block: { type: "row", gap: "sm", align: "start", children: [
+    { type: "avatar", name: { as: "text", value: "Studio Haven" }, picture: null, size: "sm", priority: "low" },
+    { type: "col", gap: "none", grow: true, children: [
+      { type: "row", gap: "sm", align: "base", children: [{ type: "text", role: "title", lines: 1, grow: true, parts: [v(["Jan Smit", "Studio Haven", "Marieke de Boer", "Gemeente Utrecht"][i % 4])] }, { type: "text", role: "meta", parts: [v("Fri 4")] }] },
+      { type: "text", role: "body", lines: 1, parts: [v(["Offerte keuken", "Invoice 2026-114", "Re: Verjaardag zaterdag", "Je afspraak op 9 december"][i % 4])] },
+      { type: "text", role: "meta", lines: 1, priority: "low", parts: [v("Hoi Anna, zoals beloofd de offerte voor de keuken.")] }] }] } });
+  const mails = { type: "col", gap: "sm", children: [{ type: "text", role: "kicker", lines: 1, parts: [{ text: "2 unread" }] }, { type: "repeat", fill: true, divide: true, total: 8, more: "{n} more", items: [...Array(8).keys()].map(mail) }] };
+  const table = () => ({ type: "table", total: 3, divide: true, columns: [{ header: "Incident" }, { header: "State" }, { header: "Since" }, { header: "Owner", priority: "low" }],
+    rows: [["Label creation is slow", "investigating", "08:10", "Platform team"], ["Dashboard maintenance", "planned", "06:00", "Web"], ["Delayed webhooks", "solved", "05:30", "Integrations"]]
+      .map(([a, b, c, d]) => ({ cells: [{ as: "text", value: a }, { as: "text", value: b }, { as: "time", value: `2026-12-05T${c}:00+01:00` }, { as: "text", value: d }], tones: [null, null, null, null] })) });
+  const services = (lang) => ({ type: "repeat", fill: true, columns: 2, total: 4, items: ["Shopify", "Mollie", "PostNL", "Sendcloud"].map((name, i) => ({ block: { type: "row", gap: "sm", children: [
+    { type: "dot", tone: i < 3 ? "good" : "bad" }, { type: "text", role: "title", grow: true, parts: [v(name)] },
+    { type: "text", role: "meta", parts: [v(i < 3 ? (lang === "nl" ? "Werkt" : "Up") : (lang === "nl" ? "Storing" : "Incident"))] }] } })) });
+  const hook = { type: "col", gap: "sm", children: [{ type: "text", role: "kicker", parts: [v("1913")] },
+    { type: "text", role: "head", lines: 3, parts: [v("In 1913, Ford cut car build time from 12 hours to 90 minutes. What's your assembly line?")] },
+    { type: "text", role: "meta", lines: 2, priority: "low", parts: [v("Ford started the first moving assembly line for whole cars.")] }] };
+  const display = { type: "col", gap: "sm", children: [{ type: "text", role: "display", lines: 2, parts: [v("Storm at sea tonight")] }, { type: "text", role: "body", lines: 2, parts: [v("Ferries to Texel run until 18:00.")] }] };
+  const waiting = { type: "timeline", fill: true, total: 4, more: "{n} more waiting", items: [["Eva Lindqvist", "rollout plan", "01T09:12"], ["Daan Verhoef", "kick-off agenda", "03T14:40"], ["Lucía Moreno", "phase 2 scope", "04T08:05"], ["Claire Dubois", "audit report", "04T16:30"]]
+    .map(([who, about, at]) => ({ time: { as: "time", value: `2026-12-${at}:00Z` }, past: true, block: { type: "col", gap: "none", children: [{ type: "text", role: "title", lines: 2, parts: [v(who)] }, { type: "text", role: "meta", lines: 1, parts: [v(about)] }] } })) };
+  const greeting = (nl) => ({ type: "col", gap: "xs", children: [
+    { type: "text", role: "display", key: "big", lines: 2, parts: nl ? [{ text: "Goedemorgen, " }, { local: "name" }, { text: ". Fijne vrijdag!" }] : [{ local: "greeting" }, { text: ", " }, { local: "name" }, { text: ". Have a good Friday!" }] },
+    { type: "text", role: "body", key: "small", lines: 2, parts: [{ text: nl ? "5 december · Je 2 widgets zijn bijgewerkt." : "December 5 · Your 2 widgets are up to date." }] }] });
+  const stories = (nl) => ({ type: "repeat", fill: true, divide: true, total: 8, more: nl ? "nog {n}" : "{n} more", items: [["pgdude", "example.org", 4, "Postgres 18 async I/O, measured on real workloads", 612, 241], ["tlowe", "example.com", 6, "Coding agents open our PRs now. Here is what changed", 388, 302],
+    ["mara_k", "example.dev", 2, "Show HN: A tiny SQLite-backed queue in 400 lines", 254, 88], ["kmerz", "example.net", 9, "Why we left Kubernetes for two boring VMs", 201, 177]].map(([who, site, h, title, points, comments]) => ({ block: { type: "row", gap: "sm", align: "start", children: [
+    { type: "avatar", name: { as: "text", value: who }, picture: null, size: "sm", priority: "low" },
+    { type: "col", gap: "xs", grow: true, children: [
+      { type: "text", role: "meta", lines: 2, parts: [v(who), { text: " · " }, v(site), { text: " · " }, { value: { as: "relative", value: NOW - h * 3600000 } }] },
+      { type: "text", role: "title", lines: 3, parts: [v(title)] },
+      { type: "row", gap: "sm", wrap: true, priority: "low", children: [{ type: "text", role: "meta", lines: 1, parts: [v(points, "number"), { text: nl ? " punten" : " points" }] }, { type: "text", role: "meta", lines: 1, parts: [v(comments, "number"), { text: nl ? " reacties" : " comments" }] }] }] }] } })) });
+  const inbox = (nl) => ({ type: "col", gap: "sm", children: [{ type: "text", role: "figure", key: "value", parts: [v(4, "number")] },
+    { type: "text", role: "meta", key: "label", lines: 2, parts: [{ text: nl ? "ongelezen" : "unread" }] },
+    { type: "text", role: "meta", key: "detail", lines: 2, priority: "low", parts: [{ text: nl ? "in je inbox" : "in your inbox" }] }] });
+  const groceries = { type: "col", gap: "sm", children: [{ type: "repeat", fill: true, total: 6, more: "{n} more", items: ["Oat milk", "Bread", "Eggs", "Apples", "Coffee"].map((t, i) => ({ block: { type: "check", done: i === 0, parts: [v(t)] } })) }, { type: "text", role: "meta", parts: [{ text: "Shared with Anna" }] }] };
+  const mailboxOf = (rows) => resolveView({ type: "col", gap: "sm", children: [{ type: "text", role: "kicker", parts: [{ count: { $from: "inbox", path: "items", where: { field: "unread" } } }, " unread"], lines: 1, key: "value" },
+    { type: "repeat", items: { $from: "inbox", path: "items" }, fill: true, divide: true, more: "{n} more", empty: "Nothing in your inbox", item: { type: "row", gap: "sm", align: "start", tap: "open", children: [
+      { type: "avatar", name: { $item: "from" }, picture: { $item: "picture", as: "picture" }, size: "sm", priority: "low" },
+      { type: "col", gap: "none", grow: true, children: [{ type: "row", gap: "sm", align: "base", children: [{ type: "dot", tone: "hi", when: { on: { $item: "unread" }, is: { equals: true } } }, { type: "text", role: "title", value: { $item: "from" }, lines: 2, grow: true }, { type: "text", role: "meta", value: { $item: "receivedAt", as: "time" } }] },
+        { type: "text", role: "body", value: { $item: "subject" }, lines: 1 }, { type: "text", role: "meta", value: { $item: "snippet" }, lines: 1, priority: "low" }] }] } }] },
+    { result: { json: { steps: { inbox: { items: rows
+      .map(([from, subject, snippet], i) => ({ id: String(i), from, subject, snippet, receivedAt: `2026-12-04T2${i}:15:00Z`, unread: i < 2, picture: null })) } } } }, now: NOW, timeZone: "Europe/Amsterdam" });
+  const mailbox = mailboxOf([["Jan Smit", "Offerte keuken", "Hoi Anna, zoals beloofd de offerte voor de keuken."], ["Studio Haven", "Invoice 2026-114", "Dear Anna, please find invoice 2026-114 attached."], ["Marieke de Boer", "Re: Verjaardag zaterdag", "Leuk! Wij nemen de taart mee."], ["Gemeente Utrecht", "Je afspraak op 9 december", "U heeft een afspraak."], ["Bol", "Je bestelling is onderweg", "Morgen in huis."]]);
+  const probes = {
+    "long ask": [1, 1, { type: "col", children: [{ type: "text", role: "title", parts: [{ text: "Reply" }] }, { type: "ask", priority: "low", parts: [{ text: "Send " }, v("Eva Lindqvist of Nordhaven Logistics and Partners, about the rollout plan for the second phase of the warehouse move and the invoices of last month")] }] }],
+    "two lists": [2, 2, { type: "col", gap: "md", children: [0, 1].map(() => ({ type: "repeat", fill: true, total: 8, items: [...Array(8).keys()].map(row) })) }],
+    "wide badge": [1, 1, { type: "repeat", fill: true, total: 2, items: [0, 1].map((i) => ({ block: { type: "row", children: [{ type: "text", role: "body", grow: true, parts: [v(`Row ${i}`)] }, { type: "badge", parts: [v("a badge of many words that is far wider than the list it stands in")] }] } })) }],
+    "no label": [1, 1, { type: "col", children: [{ type: "text", role: "display", parts: [{ text: "Big words" }] }, { type: "repeat", total: 9, more: "More waiting", items: [...Array(9).keys()].map(row) }] }],
+    "one-line root": [1, 1, { type: "text", role: "body", lines: 1, parts: [v("Ready")] }],
+    "growing text": [1, 1, { type: "col", children: [{ type: "text", role: "title", lines: 1, grow: true, parts: [v("Ready")] }, { type: "text", role: "meta", parts: [{ text: "since 09:30" }] }] }],
+    "headline 1x1": [1, 1, { type: "text", role: "head", lines: 3, key: "text", parts: [v("Ferries to Texel stop at 18:00")] }],
+    "headline 2x1": [2, 1, { type: "text", role: "head", lines: 3, key: "text", parts: [v("Ferries to Texel stop at 18:00 because of the storm")] }],
+    "big figure": [1, 1, { type: "text", role: "figure", parts: [{ value: { as: "amount", value: 123456789.99, currency: "EUR" } }] }],
+    "posts 1x1": [1, 1, posts], "posts 2x1": [2, 1, posts], "posts 1x2": [1, 2, posts], "posts 2x2": [2, 2, posts],
+    "posts phone 1x1": [173, 170, posts], "posts phone 2x1": [358, 170, posts], "posts phone 2x2": [358, 352, posts],
+    "mails 1x2": [1, 2, mails], "mails 2x2": [2, 2, mails], "mails phone 1x1": [173, 170, mails], "mails phone 1x2": [173, 352, mails], "mails phone 2x2": [358, 352, mails],
+    "faces": [173, 96, { type: "repeat", fill: true, columns: 3, total: 9, items: [...Array(9).keys()].map((i) => ({ block: { type: "avatar", name: { as: "text", value: `Anna ${i}` }, picture: null, size: "lg" } })) }],
+    "short, no label": [200, 72, { type: "repeat", fill: true, total: 3, more: "{n} more", items: [...Array(3).keys()].map(row) }],
+    "low icons": [173, 96, { type: "repeat", fill: true, total: 4, items: [...Array(4).keys()].map((i) => ({ block: { type: "row", gap: "xs", children: [{ type: "icon", symbol: "mail", priority: "low" }, { type: "icon", symbol: "star", priority: "low" }, { type: "text", role: "title", lines: 2, grow: true, parts: [v(`Weekly review ${i}`)] }] } })) }],
+    "one column": [1, 1, table()],
+    "icons only": [173, 170, { type: "repeat", fill: true, columns: 2, total: 4, items: [...Array(4).keys()].map(() => ({ block: { type: "row", children: ["mail", "star", "bell", "heart"].map((symbol) => ({ type: "icon", symbol, priority: "low" })) } })) }],
+    "ring and table": [173, 170, { type: "row", align: "start", children: [{ type: "meter", style: "ring", value: { as: "number", value: 40 }, max: { as: "number", value: 100 } },
+      { type: "table", grow: true, total: 2, columns: ["Name", "State", "Since", "Owner", "Team", "Region"].map((header) => ({ header })), rows: [0, 1].map((i) => ({ cells: ["P", "open", "08:10", "Web", "Ops", "EU"].map((value) => ({ as: "text", value: `${value}${i}` })), tones: Array(6).fill(null) })) }] }],
+    "long, no label": [200, 72, { type: "repeat", fill: true, total: 3, more: "{n} more", items: [...Array(3).keys()].map(() => ({ block: { type: "text", role: "body", lines: 1, parts: [v("Annual membership fee for the rowing club")] } })) }],
+    "text left out": [173, 170, { type: "repeat", fill: true, columns: 2, total: 4, items: [...Array(4).keys()].map((i) => ({ block: { type: "row", children: [{ type: "icon", symbol: "mail", priority: "low" }, { type: "icon", symbol: "star", priority: "low" }, ...(i % 2 ? [] : [{ type: "text", role: "body", lines: 1, grow: true, parts: [v("Weekly review")] }])] } })) }],
+    "many, no label": [200, 76, { type: "repeat", fill: true, total: 1000, more: "{n} more", items: [...Array(3).keys()].map(() => ({ block: { type: "text", role: "body", lines: 1, parts: [v("Online subscriptions and memberships")] } })) }],
+    "two long, no label": [200, 76, { type: "repeat", fill: true, gap: "xs", total: 3, more: "{n} more", items: [...Array(3).keys()].map(() => ({ block: { type: "text", role: "body", lines: 1, parts: [v("Annual membership fee for the rowing club")] } })) }],
+    "one-line title": [173, 170, { type: "repeat", fill: true, divide: true, total: 3, items: [...Array(3).keys()].map(() => ({ block: { type: "col", children: [{ type: "text", role: "title", lines: 1, parts: [v("Gemeente Utrecht heeft nieuws")] }, { type: "text", role: "meta", lines: 1, parts: [v("@gemeenteutrecht · 1 uur geleden")] }] } })) }],
+    "late long state": [1, 1, { type: "table", total: 6, columns: [{ header: "Incident" }, { header: "State" }],
+      rows: ["open", "open", "open", "open", "investigating", "investigating"].map((st, i) => ({ cells: [{ as: "text", value: `Payment delayed ${i}` }, { as: "text", value: st }], tones: [null, null] })) }],
+    "narrow table": [1, 1, table()],
+    "wide table": [2, 1, table()],
+    "twelve labels": [1, 1, { type: "bars", grow: true, labels: true, bars: [...Array(12).keys()].map((i) => ({ value: { as: "number", value: i % 5 }, label: { as: "time", value: `2026-12-05T${String(8 + i).padStart(2, "0")}:00:00+01:00` }, tone: null })) }],
+    ...Object.fromEntries([[1, 1], [2, 1]].map(([w, h]) => [`bars below zero ${w}x${h}`, [w, h, { type: "bars", grow: true, labels: true, bars: [12, 8, 3, -2, -6, -4, 0, 5, 14, 22].map((c, i) => ({ value: { as: "amount", value: c / 100, currency: "EUR" }, label: { as: "time", value: `2026-12-05T${String(10 + i).padStart(2, "0")}:00:00+01:00` }, tone: i === 4 ? "hi" : null })) }]])),
+    "bars far apart 200x100": [200, 100, { type: "bars", grow: true, bars: [100, -1, 0, 40, -100, 1].map((c) => ({ value: { as: "number", value: c }, label: null, tone: null })) }],
+    "two columns 1x1": [1, 1, services("en")], "two columns phone": [173, 352, services("en")], "two columns bench": [176, 368, services("en")],
+    "two columns phone nl": [173, 352, services("nl")], "two columns phone 1x1 nl": [173, 170, services("nl")],
+    "hook 1x1": [1, 1, hook], "hook phone": [173, 170, hook], "hook bench": [176, 176, hook], "display phone": [173, 170, display],
+    "names on a timeline phone": [173, 352, waiting], "names on a timeline phone 1x1": [173, 170, waiting], "names on a timeline 1x2": [1, 2, waiting],
+    "growing hook phone": [173, 175, { ...hook, children: hook.children.map((c) => c.role === "head" ? { ...c, grow: true } : c) }],
+    "growing hook low phone": [173, 125, { ...hook, children: hook.children.map((c) => c.role === "head" ? { ...c, grow: true } : c) }],
+    "two columns, long name unseen": [173, 170, { type: "repeat", fill: true, columns: 2, total: 7, items: ["KLM", "NS", "ING", "Bol", "AH", "Gall", "Amazon Logistics"].map((name) => ({ block: { type: "row", gap: "sm", children: [{ type: "dot", tone: "good" }, { type: "text", role: "title", grow: true, parts: [v(name)] }] } })) }],
+    "rows not alike": [173, 352, { type: "repeat", fill: true, total: 3, items: [
+      [{ type: "text", role: "title", grow: true, parts: [v("Southwest Airlines")] }, { type: "text", role: "meta", parts: [v("Disrupted")] }, { type: "text", role: "meta", parts: [v("Disrupted")] }],
+      [{ type: "text", role: "meta", parts: [v("On time")] }, { type: "text", role: "meta", priority: "high", parts: [v("Paid")] }],
+      [{ type: "text", role: "meta", parts: [v("Gate")] }, { type: "text", role: "meta", parts: [v("B12")] }]].map((children) => ({ block: { type: "row", gap: "sm", children } })) }],
+    "toned faces": [2, 1, { type: "repeat", fill: true, divide: true, total: 2, items: ["hi", "bad"].map((tone) => ({ block: { type: "row", gap: "sm", children: [{ type: "avatar", name: { as: "text", value: "Eva Lindqvist" }, picture: null, size: "md", tone }, { type: "text", role: "title", grow: true, lines: 1, parts: [v("Eva Lindqvist")] }] } })) }],
+    "low beside high": [173, 352, { type: "repeat", fill: true, total: 2, items: [[{ type: "text", role: "title", grow: true, parts: [v("Southwest Airlines flight 2231")] }, { type: "text", role: "meta", priority: "low", parts: [v("Delayed")] }],
+      [{ type: "text", role: "title", grow: true, parts: [v("KLM 1101")] }, { type: "text", role: "meta", priority: "high", parts: [v("Paid")] }]].map((children) => ({ block: { type: "row", gap: "sm", children } })) }],
+    "header sub 300": [300, 186, groceries], "header foot 154": [154, 170, groceries],
+    "unseen low": [173, 170, { type: "repeat", fill: true, total: 8, items: ["Up", "Up", "Up", "Up", "Up", "Up", "Investigating since this morning"].map((st, i) => ({ block: { type: "row", gap: "sm", children: [{ type: "text", role: "title", grow: true, parts: [v(`Line ${i + 1}`)] }, { type: "text", role: "meta", priority: "low", parts: [v(st)] }] } })) }],
+    ...Object.fromEntries(["Groceries", "Boodschappen", "Supermarket groceries", "Weekendboodschappen", "Weekly groceries and errands"].flatMap((label) => [154, 173].map((w) => [`label ${label} ${w}`, [w, 154, groceries]]))),
+    "long name on a timeline phone": [173, 352, { ...waiting, items: waiting.items.map((it, i) => i === 1 ? { ...it, block: { ...it.block, children: [{ type: "text", role: "title", lines: 2, parts: [v("Kubernetes 1.36")] }, it.block.children[1]] } } : it) }],
+    "greeting 3x1": [650, 156, greeting(false)], "greeting 2x1": [416, 156, greeting(false)], "greeting phone": [358, 130, greeting(false)],
+    "greeting 3x1 nl": [650, 156, greeting(true)], "greeting phone nl": [358, 130, greeting(true)],
+    "stories narrow": [156, 328, stories(false)], "stories narrow nl": [156, 328, stories(true)], "stories phone": [173, 352, stories(false)],
+    "figure in a column beside a ring": [420, 186, { type: "col", gap: "sm", children: [{ type: "row", gap: "md", children: [{ type: "meter", style: "ring", value: v(40, "number").value, max: v(100, "number").value }, { type: "col", children: [{ type: "text", role: "figure", parts: [v(1234, "number")] }] }] },
+      { type: "text", role: "body", lines: 2, parts: [v("Ferries to Texel run until 18:00 because of the storm at sea tonight, and the last one back is full.")] }] }],
+    "display beside a figure": [480, 166, { type: "col", gap: "sm", children: [{ type: "row", gap: "md", align: "base", children: [{ type: "text", role: "display", parts: [v("Storm")] }, { type: "text", role: "figure", parts: [v(1234, "number")] }] },
+      { type: "text", role: "body", lines: 2, parts: [v("Ferries to Texel run until 18:00 because of the storm at sea tonight, and the last one back is full.")] }] }],
+    "figure under a list": [420, 200, { type: "col", gap: "sm", children: [{ type: "repeat", fill: true, total: 3, more: "{n} more", items: [...Array(3).keys()].map(row) }, { type: "text", role: "figure", parts: [v(1234, "number")] },
+      { type: "text", role: "body", lines: 2, parts: [v("Ferries to Texel run until 18:00 because of the storm at sea tonight, and the last one back is full.")] }] }],
+    "two figures": [420, 152, { type: "col", gap: "sm", children: [{ type: "row", gap: "md", children: [{ type: "text", role: "figure", parts: [v(1234, "number")] }, { type: "text", role: "figure", parts: [v(5678, "number")] }] },
+      { type: "text", role: "body", lines: 2, parts: [v("Ferries to Texel run until 18:00 because of the storm at sea tonight, and the last one back is full.")] }] }],
+    "figure beside a ring": [420, 186, { type: "col", gap: "sm", children: [{ type: "row", gap: "md", children: [{ type: "meter", style: "ring", value: v(40, "number").value, max: v(100, "number").value }, { type: "text", role: "figure", parts: [v(1234, "number")] }] },
+      { type: "text", role: "body", lines: 2, parts: [v("Ferries to Texel run until 18:00 because of the storm at sea tonight, and the last one back is full.")] }] }],
+    "count 1px short": [156, 158.2, inbox(false)], "count sub-pixel": [155, 157.7, inbox(false)], "count 1px short nl": [156, 158.2, inbox(true)],
+    "count 1440": [155.6, 155.6, inbox(false)], "count 1440 nl": [155.6, 155.6, inbox(true)],
+    "figure of one line": [420, 186, { type: "col", gap: "sm", children: [{ type: "text", role: "figure", lines: 1, parts: [v(1234, "number")] }, { type: "text", role: "body", parts: [v("Total")] }] }],
+    "ask in a low column": [1, 1, { type: "col", children: [{ type: "text", role: "title", parts: [{ text: "Reply" }] }, { type: "col", priority: "low", children: [{ type: "ask", parts: [{ text: "Send " }, v("Eva Lindqvist of Nordhaven Logistics and Partners, about the rollout plan for the second phase of the warehouse move")] }] }] }],
+    ...Object.fromEntries([[300, 110], [300, 92], [173, 110], [173, 96]].map(([w, h]) => [`ask on its side ${w}x${h}`, [w, h, { type: "col", children: [{ type: "text", role: "title", lines: 1, parts: [{ text: "Reply to Eva" }] }, { type: "text", role: "body", lines: 2, parts: [v("About the rollout plan for the second phase")] }, { type: "ask", parts: [{ text: "Send Eva your reply about the rollout plan" }] }] }]])),
+    "empty beside a list": [173, 200, { type: "col", gap: "md", children: [{ type: "repeat", fill: true, total: 0, items: [], empty: "Nothing waits for you today: new mail from your team shows up here" }, { type: "repeat", fill: true, total: 8, items: [...Array(8).keys()].map(row) }] }],
+    ...Object.fromEntries([4, 5, 6, 7, 8, 9, 10].flatMap((n) => [[1, 1], [173, 170]].map(([w, h]) => [`bars of ${n} days ${w}x${h}`, [w, h, { type: "bars", grow: true, labels: true, bars: [...Array(n).keys()].map((i) => ({ value: { as: "number", value: 3 + (i % 4) }, label: { as: "time", value: `2026-11-${String(20 + i).padStart(2, "0")}` }, tone: null })) }]]))),
+    "picture beside a short text": [1, 1, { type: "row", align: "start", children: [{ type: "image", picture: { as: "picture", value: "a".repeat(64) }, fit: "square" }, { type: "text", role: "title", lines: 3, parts: [v("Gemeente Utrecht opent de kerstmarkt op het Janskerkhof")] }] }],
+    "long word beside a face": [173, 352, { type: "repeat", fill: true, divide: true, total: 3, items: ["Rijkswaterstaat", "Gemeente Utrecht", "Waterschap"].map((name) => ({ block: { type: "row", gap: "sm", align: "start", children: [{ type: "avatar", name: { as: "text", value: name }, picture: null, size: "sm", priority: "low" }, { type: "col", gap: "xs", grow: true, children: [{ type: "text", role: "title", lines: 2, parts: [v(name)] }, { type: "text", role: "body", lines: 2, parts: [v("A2 bij Maarssen vannacht dicht voor onderhoud.")] }] }] } })) }],
+    "opened, no picture": [3, 3, { type: "col", gap: "md", children: [{ type: "text", role: "head", lines: 4, parts: [v("Fixed scopes beat hourly retainers")] }, { type: "image", picture: null, fit: "wide" }, { type: "text", role: "meta", lines: 1, parts: [v("612 points")] }] }],
+    "no picture": [2, 1, { type: "repeat", fill: true, total: 2, items: [0, 1].map((i) => ({ block: { type: "row", gap: "sm", children: [{ type: "image", picture: i ? { as: "picture", value: "b".repeat(64) } : null, fit: "square" }, { type: "text", role: "title", grow: true, lines: 1, parts: [v(i ? "Kerstmarkt" : "Sinterklaas")] }] } })) }],
+    "text without lines": [1, 1, { type: "col", gap: "sm", children: [{ type: "text", role: "title", parts: [v("Storm warning")] }, { type: "text", role: "body", parts: [v("Ferries to Texel run until 18:00 because of the storm at sea tonight, and the last one back is full. Trains between Den Helder and Amsterdam run every hour.")] }] }],
+    "timeline 156": [156, 328, { type: "timeline", fill: true, total: 3, items: [["Postgres 18.1 released", "01T09:12"], ["Kubernetes 1.36 is out", "03T14:40"], ["Release notes for Firefox", "04T08:05"]].map(([title, at]) => ({ time: { as: "time", value: `2026-12-${at}:00Z` }, past: false, block: { type: "text", role: "title", lines: 2, parts: [v(title)] } })) }],
+    "wide inbox": [328.4, 155.6, mailbox], "wide inbox 170": [328.4, 170, mailbox],
+    "tall inbox": [155.6, 505, mailbox], "tall inbox, a longer name": [170, 505, mailboxOf([["Eva Lindqvist", "Re: Rollout plan", "Any news on the rollout?"], ["Studio Haven", "Invoice 2026-114", "Dear Anna, please find invoice 2026-114 attached."], ["Marieke de Boer", "Re: Verjaardag zaterdag", "Leuk! Wij nemen de taart mee."], ["Gemeente Utrecht", "Je afspraak op 9 december", "U heeft een afspraak."], ["Thomas Visser", "Lunch?", "Zin in lunch?"]])],
+    "flagged rows": [260, 330, resolveView({ type: "repeat", items: { $from: "news", path: "items" }, divide: true, item: { type: "row", gap: "sm", align: "base", children: [
+      { type: "text", role: "meta", value: { $item: "flag" }, when: { on: { $item: "flag" }, is: { matches: "\\S" } } }, { type: "text", role: "meta", value: { $item: "source" } }, { type: "text", role: "title", value: { $item: "title" }, lines: 2, grow: true }] } },
+      { result: { json: { steps: { news: { items: [["Urgent", "Rijkswaterstaat", "Spoorwegovergangsbeveiliging"], ["", "Gemeente", "Two trains"], ["Urgent", "NS", "Delays"]].map(([flag, source, title]) => ({ flag, source, title })) } } } }, now: NOW, timeZone: "Europe/Amsterdam" })],
+    "small inbox": [155.6, 155.6, mailbox], "small inbox, a longer name": [155.6, 155.6, mailboxOf([["Eva Lindqvist", "Re: Rollout plan", "Any news on the rollout?"], ["Studio Haven", "Invoice 2026-114", "Dear Anna, please find invoice 2026-114 attached."]])],
+    "wide inbox, one row": [328.4, 155.6, { ...mailbox, children: [mailbox.children[0], { ...mailbox.children[1], items: mailbox.children[1].items.slice(0, 1) }] }],
+    "ask in a row": [173, 352, { type: "repeat", fill: true, total: 2, items: [0, 1].map((i) => ({ block: { type: "row", gap: "sm", align: "start", children: [{ type: "text", role: "title", lines: 2, grow: true, parts: [v("Rijkswaterstaat")] }, { type: "col", priority: "low", children: i ? [{ type: "ask", parts: [{ text: "Send the reply" }] }] : [{ type: "text", role: "meta", parts: [v("Waits")] }] }] } })) }],
+    "ask under five columns": [300, 120, { type: "col", gap: "md", children: [...[...Array(5).keys()].map((i) => ({ type: "col", gap: "md", children: [{ type: "text", role: "meta", lines: 1, parts: [v(`Part ${i + 1}`)] }] })), { type: "ask", parts: [{ text: "Send Eva your reply about the rollout plan" }] }] }],
+    "ask under a high ring": [328.4, 155.6, { type: "col", gap: "sm", children: [{ type: "meter", style: "ring", priority: "high", value: v(40, "number").value, max: v(100, "number").value }, { type: "ask", parts: [{ text: "Send Eva your reply about the rollout plan" }] }] }],
+    "ask under three columns": [300, 155.6, { type: "col", gap: "md", children: [...[...Array(3).keys()].map((i) => ({ type: "col", children: [{ type: "text", role: "meta", lines: 1, parts: [v(`Part ${i + 1}`)] }] })), { type: "ask", parts: [{ text: "Send the reply" }] }] }],
+    "ask under emptied columns": [300, 110, { type: "col", gap: "md", children: [...[...Array(3).keys()].map((i) => ({ type: "col", children: [{ type: "text", role: "meta", lines: 1, priority: "low", parts: [v(`Part ${i + 1}`)] }] })), { type: "ask", parts: [{ text: "Send the reply" }] }] }],
+    "display alone": [173, 170, { type: "text", role: "display", parts: [v("Storm at sea tonight, ferries stop early")] }],
+    "low text alone": [200, 100, { type: "text", role: "body", priority: "low", parts: [v("Ferries to Texel run until 18:00 because of the storm at sea tonight, and the last one back is full.")] }],
+    "display without lines": [173, 110, { type: "text", role: "display", parts: [v("Storm at sea tonight, ferries stop early")] }],
+    "one text without lines": [200, 100, { type: "text", role: "body", parts: [v("Ferries to Texel run until 18:00 because of the storm at sea tonight, and the last one back is full. Trains between Den Helder and Amsterdam run every hour.")] }],
+    "sectioned lists 1x1": [1, 1, { type: "col", gap: "md", children: [
+      { type: "row", gap: "sm", align: "base", children: [{ type: "text", role: "kicker", lines: 1, grow: true, parts: [{ text: "Disputes · 1" }] }] },
+      { type: "repeat", total: 1, divide: true, items: [{ block: { type: "col", gap: "none", children: [{ type: "row", gap: "sm", align: "base", children: [{ type: "text", role: "title", lines: 1, grow: true, parts: [v("Lars Berg")] }, { type: "text", role: "body", lines: 1, parts: [{ value: { as: "amount", value: 73.5, currency: "EUR" } }] }] }, { type: "text", role: "meta", lines: 1, parts: [{ text: "Respond by Mon 10:00" }] }] } }] },
+      { type: "text", role: "kicker", lines: 1, parts: [{ text: "Overdue · 1" }] },
+      { type: "repeat", total: 1, divide: true, items: [{ block: { type: "col", gap: "none", children: [{ type: "row", gap: "sm", align: "base", children: [{ type: "text", role: "title", lines: 1, grow: true, parts: [v("Sofia Rossi")] }, { type: "text", role: "body", lines: 1, parts: [{ value: { as: "amount", value: 245, currency: "EUR" } }] }] }, { type: "text", role: "meta", lines: 1, tone: "bad", parts: [{ text: "Was due 5d ago" }] }] } }] },
+      { type: "text", role: "kicker", lines: 1, parts: [{ text: "Failed · 1" }] },
+      { type: "repeat", total: 1, divide: true, items: [{ block: { type: "col", gap: "none", children: [{ type: "row", gap: "sm", align: "base", children: [{ type: "text", role: "title", lines: 1, grow: true, parts: [v("Mei Tanaka")] }, { type: "text", role: "body", lines: 1, parts: [{ value: { as: "amount", value: 9, currency: "EUR" } }] }] }, { type: "text", role: "meta", lines: 1, priority: "low", parts: [{ text: "Your card was declined." }] }] } }] }] }],
+    "sectioned lists 2x1": [2, 1, { type: "col", gap: "md", children: [
+      { type: "row", gap: "sm", align: "base", children: [{ type: "text", role: "kicker", lines: 1, grow: true, parts: [{ text: "Disputes · 1" }] }] },
+      { type: "repeat", total: 1, divide: true, items: [{ block: { type: "col", gap: "none", children: [{ type: "row", gap: "sm", align: "base", children: [{ type: "text", role: "title", lines: 1, grow: true, parts: [v("Lars Berg")] }, { type: "text", role: "body", lines: 1, parts: [{ value: { as: "amount", value: 73.5, currency: "EUR" } }] }] }, { type: "text", role: "meta", lines: 1, parts: [{ text: "Respond by Mon 10:00" }] }] } }] },
+      { type: "text", role: "kicker", lines: 1, parts: [{ text: "Overdue · 1" }] },
+      { type: "repeat", total: 1, divide: true, items: [{ block: { type: "col", gap: "none", children: [{ type: "row", gap: "sm", align: "base", children: [{ type: "text", role: "title", lines: 1, grow: true, parts: [v("Sofia Rossi")] }, { type: "text", role: "body", lines: 1, parts: [{ value: { as: "amount", value: 245, currency: "EUR" } }] }] }, { type: "text", role: "meta", lines: 1, tone: "bad", parts: [{ text: "Was due 5d ago" }] }] } }] },
+      { type: "text", role: "kicker", lines: 1, parts: [{ text: "Failed · 1" }] },
+      { type: "repeat", total: 1, divide: true, items: [{ block: { type: "col", gap: "none", children: [{ type: "row", gap: "sm", align: "base", children: [{ type: "text", role: "title", lines: 1, grow: true, parts: [v("Mei Tanaka")] }, { type: "text", role: "body", lines: 1, parts: [{ value: { as: "amount", value: 9, currency: "EUR" } }] }] }, { type: "text", role: "meta", lines: 1, priority: "low", parts: [{ text: "Your card was declined." }] }] } }] }] }],
+    "payouts section 2x1": [2, 1, { type: "col", gap: "sm", children: [
+      { type: "row", gap: "sm", align: "base", children: [{ type: "text", role: "kicker", lines: 1, grow: true, parts: [{ text: "Available" }] }] },
+      { type: "repeat", total: 1, items: [{ block: { type: "text", role: "figure", lines: 1, parts: [{ value: { as: "amount", value: 4820.5, currency: "EUR" } }] } }] },
+      { type: "repeat", total: 1, items: [{ block: { type: "text", role: "meta", lines: 1, parts: [{ value: { as: "amount", value: 964, currency: "EUR" } }, { text: " still pending" }] } }] },
+      { type: "text", role: "kicker", lines: 1, parts: [{ text: "Payouts" }] },
+      { type: "repeat", total: 4, fill: true, divide: true, more: "{n} more", items: [2310, 1180, 940, 1060].map((a, i) => ({ block: { type: "row", gap: "sm", align: "base", children: [{ type: "text", role: "title", lines: 1, parts: [v(`Day ${i + 1}`)] }, { type: "text", role: "meta", lines: 1, grow: true, parts: [v("Paid out")] }, { type: "text", role: "body", lines: 1, parts: [{ value: { as: "amount", value: a, currency: "EUR" } }] }] } })) }] }],
+    "high heading row 1x1": [1, 1, { type: "col", gap: "sm", children: [
+      { type: "text", role: "kicker", lines: 1, parts: [{ text: "Available" }] },
+      { type: "text", role: "figure", parts: [v(4820, "number")] },
+      { type: "text", role: "meta", lines: 1, parts: [{ text: "964 still pending" }] },
+      { type: "row", gap: "sm", align: "base", children: [{ type: "text", role: "kicker", lines: 1, grow: true, priority: "high", parts: [{ text: "Alerts" }] }, { type: "badge", parts: [v(2, "number")] }] },
+      { type: "repeat", total: 2, fill: true, divide: true, items: ["Disk almost full", "Certificate expires"].map((msg) => ({ block: { type: "text", role: "title", lines: 1, parts: [v(msg)] } })) }] }],
+    "high badge heading row 1x1": [1, 1, { type: "col", gap: "sm", children: [
+      { type: "text", role: "kicker", lines: 1, parts: [{ text: "Available" }] },
+      { type: "text", role: "figure", parts: [v(4820, "number")] },
+      { type: "text", role: "meta", lines: 1, parts: [{ text: "964 still pending" }] },
+      { type: "row", gap: "sm", align: "base", children: [{ type: "text", role: "kicker", lines: 1, grow: true, parts: [{ text: "Alerts" }] }, { type: "badge", priority: "high", parts: [v(2, "number")] }] },
+      { type: "repeat", total: 2, fill: true, divide: true, items: ["Disk almost full", "Certificate expires"].map((msg) => ({ block: { type: "text", role: "title", lines: 1, parts: [v(msg)] } })) }] }],
+    "board columns 1x1": [1, 1, { type: "repeat", columns: 3, gap: "md", total: 3, more: "{n} more lists", items: [["Backlog", ["Pick photos for the team page", "Write the About page", "Homepage hero copy"]], ["Doing", ["Send Q4 invoices", "Fix the contact form on mobile"]], ["Waiting on client", ["Approve the new logo", "Sign-off on the price page"]]].map(([name, cards]) => ({ block: { type: "col", gap: "xs", children: [
+      { type: "row", gap: "sm", align: "base", children: [{ type: "text", role: "kicker", lines: 1, grow: true, parts: [v(name)] }, { type: "badge", parts: [v(cards.length, "number")] }] },
+      { type: "repeat", divide: true, total: cards.length, more: "{n} more", items: cards.map((c) => ({ block: { type: "text", role: "body", lines: 2, parts: [v(c)] } })) }] } })) }],
+    "board columns 2x1": [2, 1, { type: "repeat", columns: 3, gap: "md", total: 3, more: "{n} more lists", items: [["Backlog", ["Pick photos for the team page", "Write the About page", "Homepage hero copy"]], ["Doing", ["Send Q4 invoices", "Fix the contact form on mobile"]], ["Waiting on client", ["Approve the new logo", "Sign-off on the price page"]]].map(([name, cards]) => ({ block: { type: "col", gap: "xs", children: [
+      { type: "row", gap: "sm", align: "base", children: [{ type: "text", role: "kicker", lines: 1, grow: true, parts: [v(name)] }, { type: "badge", parts: [v(cards.length, "number")] }] },
+      { type: "repeat", divide: true, total: cards.length, more: "{n} more", items: cards.map((c) => ({ block: { type: "text", role: "body", lines: 2, parts: [v(c)] } })) }] } })) }],
+    "board columns under figure 1x1": [200, 176, { type: "col", gap: "md", children: [
+      { type: "text", role: "figure", lines: 1, parts: [v(1234, "number")] },
+      { type: "text", role: "meta", lines: 1, parts: [{ text: "Overdue across projects" }] },
+      { type: "repeat", columns: 3, gap: "md", total: 3, more: "{n} more lists", items: [0, 1, 2].map((j) => ({ block: { type: "col", gap: "sm", children: [
+        { type: "text", role: "kicker", lines: 1, parts: [{ text: j === 0 ? "Waiting on review from client for unusually long project name" : "Tasks" }] },
+        { type: "repeat", total: 3, more: "{n} more", items: [0, 1, 2].map((k) => ({ block: { type: "text", role: "body", lines: 2, parts: [{ text: `Task ${j} ${k}` }] } })) }] } })) }] }],
+    "big figure beside words 1x2": [1, 2, { type: "col", gap: "sm", children: [
+      { type: "row", gap: "sm", align: "base", children: [{ type: "text", role: "figure", parts: [v(1234, "number")] }, { type: "text", role: "meta", lines: 1, grow: true, parts: [{ text: "tasks overdue" }] }] },
+      { type: "bars", grow: true, labels: true, bars: [["#Web", 3], ["#Admin", 2], ["#Hiring", 1]].map(([k, n], i) => ({ value: { as: "number", value: n }, label: { as: "text", value: k }, tone: i === 0 ? "hi" : null })) }] }],
+    "big figure beside words phone": [173, 170, { type: "col", gap: "sm", children: [
+      { type: "row", gap: "sm", align: "base", children: [{ type: "text", role: "figure", parts: [v(1234, "number")] }, { type: "text", role: "meta", lines: 1, grow: true, parts: [{ text: "booked" }] }] },
+      { type: "bars", grow: true, labels: true, bars: [["2026-12-10", 2], ["2026-12-11", 1], ["2026-12-14", 3]].map(([d, n], i) => ({ value: { as: "number", value: n }, label: { as: "time", value: d }, tone: i === 2 ? "hi" : null })) }] }],
+    "header count Cycle progress 176": [176, 176, { type: "col", gap: "sm", children: [
+      { type: "row", gap: "sm", align: "base", children: [{ type: "text", role: "head", parts: [v(2, "number")] }, { type: "text", role: "meta", lines: 1, grow: true, parts: [{ text: "of 5 issues done" }] }] },
+      { type: "meter", value: v(2, "number").value, max: v(5, "number").value, style: "bar", tone: "good" },
+      { type: "table", grow: true, divide: true, total: 5, more: "{n} more", columns: [{ header: "Issue" }, { header: "State" }], rows: [...Array(5).keys()].map((i) => ({ cells: [{ as: "text", value: `Split payments in checkout ${i}` }, { as: "text", value: "Done" }], tones: [null, "good"] })) }] }],
+    "header count Content calendar 1x1": [1, 1, { type: "timeline", fill: true, total: 4, more: "{n} more", items: [...Array(4).keys()].map((i) => ({ time: { as: "time", value: `2026-12-0${8 + i}` }, past: false, block: { type: "col", gap: "none", children: [{ type: "text", role: "title", lines: 2, parts: [v("Winter coat lookbook")] }, { type: "text", role: "meta", lines: 1, priority: "low", parts: [v("Instagram · Ready")] }] } })) }],
+    "header count Long weekends 176": [176, 176, { type: "timeline", fill: true, total: 6, more: "{n} more", items: [...Array(6).keys()].map((i) => ({ time: { as: "time", value: `2026-12-${19 + i}` }, past: false, block: { type: "col", gap: "none", children: [{ type: "text", role: "title", lines: 2, parts: [v("Christmas Day")] }, { type: "text", role: "meta", lines: 1, parts: [v("Long weekend")] }] } })) }],
+    "timeline long title 1x1": [200, 186, { type: "timeline", fill: true, total: 4, more: "{n} more", items: [
+      ["2026-12-10T08:15:00Z", "Morning stand-up an unusually long value that keeps on going to see what happens", "Room 4.12 an unusually long value"],
+      ["2026-12-10T09:30:00Z", "Nordhaven design review an unusually long value that keeps on going to see what happens", "Zuidas, 4.12 an unusually long value"],
+      ["2026-12-10T12:00:00Z", "Lunch with Bas an unusually long value", "De Ceuvel"],
+      ["2026-12-11T10:00:00Z", "One-to-one with Sanne", "Google Meet"]].map(([at, title, where]) => ({ time: { as: "time", value: at }, past: false, block: { type: "col", gap: "none", children: [
+        { type: "row", gap: "sm", children: [{ type: "text", role: "title", lines: 2, grow: true, parts: [v(title)] }] },
+        { type: "text", role: "meta", lines: 1, priority: "low", parts: [v(where)] }] } })) }],
+    "bars midnight en 2x1": [2, 1, { type: "bars", grow: true, labels: true, bars: [...Array(12).keys()].map((i) => ({ value: { as: "number", value: (i % 5) + 1 }, label: { as: "time", value: new Date(Date.parse("2026-12-05T20:00:00Z") + i * 3_600_000).toISOString() }, tone: i === 5 ? "hi" : null })) }],
+    "bars midnight nl phone": [358, 170, { type: "bars", grow: true, labels: true, bars: [...Array(12).keys()].map((i) => ({ value: { as: "number", value: (i % 5) + 1 }, label: { as: "time", value: new Date(Date.parse("2026-12-05T21:00:00Z") + i * 3_600_000).toISOString() }, tone: i === 4 ? "hi" : null })) }],
+    "bars midnight en 1x1": [1, 1, { type: "bars", grow: true, labels: true, bars: [...Array(12).keys()].map((i) => ({ value: { as: "number", value: (i % 5) + 1 }, label: { as: "time", value: new Date(Date.parse("2026-12-05T20:00:00Z") + i * 3_600_000).toISOString() }, tone: i === 5 ? "hi" : null })) }],
+  };
+  for (const l of ["glass", "paper"]) {
+    host.className = `look-${l}`;
+    for (const [name, [w, h, view]] of Object.entries(probes)) {
+      const [W, H] = w > 4 ? [w, h] : px(w, h);
+      const cell = document.createElement("div");
+      cell.style.cssText = `width:${W}px;height:${H}px;position:relative`;
+      cell.className = name.startsWith("count 1440") || name.startsWith("wide inbox") || name.startsWith("small inbox") ? "as-client" : "";
+      host.replaceChildren(cell);
+      const headerFor = name.startsWith("count 1440") ? { label: "Inbox", fresh: "1 min ago", mark: mark("people") } : name.startsWith("wide inbox") ? { label: "Mail at work", fresh: "1 min ago", mark: mark("people") } : name.startsWith("small inbox") ? { label: "Inbox", mark: mark("people") } : name.startsWith("greeting") ? { bare: true } : name === "no label" || name.endsWith(", no label") ? {} : name.startsWith("label ") ? { label: name.split(" ").slice(1, -1).join(" "), fresh: "12 min ago" } : name.startsWith("header count ") ? { label: name.split(" ").slice(2, -1).join(" "), fresh: "5 min", mark: mark("status") } : name === "header sub 300" ? { label: "Weekend groceries", sub: "Albert Heijn", fresh: "Updated 12 min ago" } : name === "header foot 154" ? { label: "Boodschappen", fresh: "12 min ago", foot: "Updated 12 min ago" } : { label: "Probe", fresh: "now" };
+      const optsFor = name.endsWith(" nl") ? { ...OPTIONS, lang: "nl-NL" } : name === "bars midnight nl phone" ? { ...OPTIONS, lang: "nl-NL", now: Date.parse("2026-12-06T00:00:00Z") } : name.startsWith("bars midnight en") ? { ...OPTIONS, now: Date.parse("2026-12-05T20:00:00Z") } : name === "no picture" ? { ...OPTIONS, picture: () => undefined } : OPTIONS;
+      const el = renderWidget(view, cell, headerFor, optsFor);
+      const allowEmpty = name === "faces" || name.startsWith("sectioned lists") || name === "payouts section 2x1" || name === "board columns 1x1" || name === "board columns under figure 1x1" || name.startsWith("high ");
+      for (const why of measure(el)) if (!(allowEmpty && why.endsWith("draws none")) && !(name === "display without lines" && why.startsWith("a display line is cut"))) failures.push(`${l} probe ${name}: ${why}`);
+      if (name.includes("ask")) {
+        const go = el.querySelector(".yc-ask-go"), box = el.getBoundingClientRect(), b = go?.getBoundingClientRect();
+        if (!go || !go.getClientRects().length || b.bottom > box.bottom - 4 || b.top < box.top || b.right > box.right || b.height < 24) failures.push(`${l} probe ${name}: Review is not whole in sight`);
+        const words = el.querySelector(".yc-ask-t");
+        const beside = [...el.querySelectorAll(".yc-view .yc-t")].filter((t) => !t.closest(".yc-ask") && t.dataset.priority !== "high" && t.getClientRects().length);
+        if ((words?.dataset.whole !== undefined || !words?.getClientRects().length) && beside.length) failures.push(`${l} probe ${name}: its words are cut while ${JSON.stringify(beside[0].textContent)} stays`);
+      }
+      const cnt = el.querySelector(":scope > .yc-w-hd > [data-count]:not([hidden])");
+      if (cnt) {
+        const hd = el.querySelector(":scope > .yc-w-hd");
+        const with_ = hd.getBoundingClientRect().height;
+        cnt.hidden = true;
+        const without = hd.getBoundingClientRect().height;
+        cnt.hidden = false;
+        if (with_ > without + 0.01) failures.push(`${l} probe ${name}: the header's count makes it ${(with_ - without).toFixed(2)}px higher`);
+      }
+      if (name === "empty beside a list" && Number([...el.querySelectorAll(".yc-list")][1]?.dataset.shown ?? 0) === 0) failures.push(`${l} probe ${name}: the list beside the empty one shows no row`);
+      if (name === "picture beside a short text") {
+        const img = el.querySelector(".yc-img"), t = el.querySelector(".yc-r-title");
+        if (img?.getClientRects().length && t.getBoundingClientRect().width < 120) failures.push(`${l} probe ${name}: the picture stays beside ${Math.round(t.getBoundingClientRect().width)}px of words`);
+      }
+      if (name === "long word beside a face" || name === "timeline 156") {
+        const r = document.createRange();
+        for (const t of el.querySelectorAll(".yc-it .yc-r-title")) {
+          const text = t.firstChild;
+          if (!t.getClientRects().length || !text || text.nodeType !== 3) continue;
+          for (const m of text.data.matchAll(/\S+/g)) {
+            r.setStart(text, m.index);
+            r.setEnd(text, m.index + m[0].length);
+            const tops = new Set([...r.getClientRects()].filter((b) => b.width > 0).map((b) => Math.round(b.top)));
+            if (tops.size > 1) failures.push(`${l} probe ${name}: ${JSON.stringify(m[0])} breaks over two lines`);
+          }
+        }
+      }
+      if (name === "opened, no picture" && el.querySelector(".yc-img")?.getClientRects().length) failures.push(`${l} probe ${name}: the missing picture takes ${Math.round(el.querySelector(".yc-img").getBoundingClientRect().height)}px`);
+      if (name === "no picture") {
+        const empty = [...el.querySelectorAll(".yc-img")].find((i) => i.tagName !== "IMG");
+        const bg = empty && getComputedStyle(empty).backgroundColor;
+        if (!empty || !empty.getClientRects().length || Math.round(empty.getBoundingClientRect().width) !== 52 || !/^rgba\(0, 0, 0, 0\)$|^transparent$/.test(bg)) failures.push(`${l} probe ${name}: an image without a picture draws ${bg} at ${empty?.getBoundingClientRect().width}px`);
+      }
+      if (name === "ask in a row" && el.querySelectorAll(".yc-it").length === 2 && el.querySelectorAll(".yc-it")[1].getClientRects().length && !el.querySelector(".yc-ask-go")?.getClientRects().length) failures.push(`${l} probe ${name}: the second row's Review went with the first row's low column`);
+      if (name === "ask under three columns" && ![...el.querySelectorAll(".yc-r-meta")].some((t) => t.getClientRects().length)) failures.push(`${l} probe ${name}: every part went, though one fits beside the strip`);
+      if (name === "display alone" && el.querySelector(".yc-view").textContent.endsWith("…")) failures.push(`${l} probe ${name}: cut at ${getComputedStyle(el.querySelector(".yc-view")).fontSize} above its floor`);
+      if (name === "low text alone" && !el.querySelector(".yc-view")?.getClientRects().length) failures.push(`${l} probe ${name}: the view's only text went`);
+      if (name === "display without lines" || name === "low text alone") { const t = el.querySelector(".yc-view"); if (t?.getClientRects().length && t.scrollHeight > t.clientHeight + 2) failures.push(`${l} probe ${name}: its words run ${t.scrollHeight - t.clientHeight}px past its box`); }
+      if (name === "one text without lines") { const t = el.querySelector(".yc-view"); if (t.scrollHeight > t.clientHeight + 2) failures.push(`${l} probe ${name}: its words run ${t.scrollHeight - t.clientHeight}px past its box`); }
+      if (name === "wide inbox" || name === "wide inbox, one row") {
+        const first = el.querySelector(".yc-it");
+        const subject = first?.querySelector(".yc-r-body");
+        if (!subject?.getClientRects().length) failures.push(`${l} probe ${name}: its row shows no subject beside "${el.querySelector(".yc-more")?.textContent ?? ""}"`);
+      }
+      if (name === "flagged rows") {
+        const rows = [...el.querySelectorAll(".yc-it")].filter((i) => i.getClientRects().length && i.dataset.compact === undefined);
+        const words = (i) => [...i.querySelectorAll(".yc-t")].filter((t) => t.getClientRects().length).map((t) => t.dataset.whole ?? t.textContent);
+        const source = rows.map((i) => [...i.querySelectorAll(".yc-r-meta")].filter((t) => t.getClientRects().length && !/Urgent/.test(t.textContent)).length);
+        if (new Set(source).size > 1 || rows.some((i) => !i.querySelector(".yc-r-title")?.getClientRects().length)) failures.push(`${l} probe ${name}: its rows give up different blocks: ${rows.map((i) => words(i).join(", ")).join(" | ")}`);
+      }
+      if (name.startsWith("tall inbox")) {
+        const parts = [...el.querySelectorAll(".yc-it")].filter((i) => i.getClientRects().length && i.dataset.compact === undefined).map((i) => ["avatar", ".yc-row .yc-row > .yc-r-meta", ":scope > .yc-row > .yc-col > .yc-r-meta"].map((s) => (s === "avatar" ? i.querySelector("[data-b=avatar]") : i.querySelector(s))?.getClientRects().length ? 1 : 0).join(""));
+        if (new Set(parts).size > 1) failures.push(`${l} probe ${name}: its rows give up different blocks (avatar, time, start of the text): ${parts.join(" ")}`);
+      }
+      if (name.startsWith("small inbox")) {
+        const first = el.querySelector(".yc-it"), from = first?.querySelector(".yc-r-title");
+        if (!from?.getClientRects().length) failures.push(`${l} probe ${name}: its first row shows no sender beside ${JSON.stringify(first?.textContent ?? "")}`);
+      }
+      if (name === "long ask") {
+        const go = el.querySelector(".yc-ask-go");
+        if (!go || go.getClientRects().length === 0 || go.getBoundingClientRect().bottom > el.getBoundingClientRect().bottom) failures.push(`${l} probe long ask: Review is out of sight`);
+      }
+      if (name === "two lists") {
+        const shown = [...el.querySelectorAll(".yc-list")].map((x) => Number(x.dataset.shown));
+        if (Math.min(...shown) === 0 || Math.abs(shown[0] - shown[1]) > 1) failures.push(`${l} probe two lists: they show ${shown.join(" and ")} rows`);
+      }
+      const whole = { "one-line root": "Ready", "growing text": "Ready", "headline 1x1": "Ferries to Texel stop at 18:00", "headline 2x1": "Ferries to Texel stop at 18:00 because of the storm", "big figure": "€123,456,789.99" }[name];
+      if (whole) {
+        const t = el.querySelector(".yc-t");
+        if (!t || t.textContent !== whole) failures.push(`${l} probe ${name}: its words became ${JSON.stringify(t?.textContent)}`);
+        else if (t.scrollWidth > t.clientWidth + 1) failures.push(`${l} probe ${name}: its words are cut at the side`);
+      }
+      if (name === "one column") {
+        const cell = [...el.querySelectorAll(".yc-items .yc-td")].find((c) => c.getClientRects().length > 0);
+        const table = el.querySelector(".yc-table");
+        if (!cell || cell.getBoundingClientRect().width < table.getBoundingClientRect().width - 2) failures.push(`${l} probe one column: its cells have ${cell?.getBoundingClientRect().width} of ${table.getBoundingClientRect().width}px`);
+      }
+      if (name === "one-line title") for (const t of el.querySelectorAll(".yc-r-title, .yc-r-meta")) if (t.getClientRects().length && t.getBoundingClientRect().height > parseFloat(getComputedStyle(t).lineHeight) * 1.5) failures.push(`${l} probe one-line title: ${JSON.stringify(t.textContent)} takes two lines`);
+      if (name === "ring and table" && Number(el.querySelector(".yc-table")?.dataset.shown ?? 0) === 0) failures.push(`${l} probe ring and table: the table shows no row`);
+      if (name.endsWith("long, no label") || name === "many, no label") {
+        const corner = el.querySelector(".yc-cnt-corner")?.getBoundingClientRect();
+        const r = document.createRange();
+        for (const t of el.querySelectorAll(".yc-it .yc-t")) {
+          if (!corner || !t.getClientRects().length) continue;
+          r.selectNodeContents(t);
+          const b = r.getBoundingClientRect();
+          if (b.left < corner.right && b.right > corner.left && b.top < corner.bottom && b.bottom > corner.top) failures.push(`${l} probe long, no label: the corner's count stands on ${JSON.stringify(t.textContent)}`);
+        }
+      }
+      if (name === "late long state" && el.querySelector('.yc-th [data-col="1"]')?.hidden) failures.push(`${l} probe late long state: a row not shown took the State column away`);
+      if (name.endsWith(" table")) {
+        const kept = [...el.querySelectorAll(".yc-th > .yc-td")].filter((c) => !c.hidden).map((c) => Number(c.dataset.col));
+        const want = [[0, 1, 2, 3], [0, 1, 2], [0, 1], [0]].find((k) => k.length === kept.length);
+        if (JSON.stringify(kept) !== JSON.stringify(want)) failures.push(`${l} probe ${name}: it keeps columns ${kept.join(", ")}`);
+        if (name === "narrow table" && kept.length === 4) failures.push(`${l} probe ${name}: it keeps every column`);
+      }
+      if (name === "no label" && !el.querySelector(".yc-more:not([hidden])") && !el.querySelector("[data-count]:not([hidden])")) failures.push(`${l} probe no label: nothing counts what is not shown`);
+      if (name.startsWith("two columns")) for (const t of el.querySelectorAll(".yc-it .yc-r-title")) if (t.getClientRects().length && t.getBoundingClientRect().height > parseFloat(getComputedStyle(t).lineHeight) * 1.5) failures.push(`${l} probe ${name}: the name ${JSON.stringify(t.textContent)} takes ${Math.round(t.getBoundingClientRect().height / parseFloat(getComputedStyle(t).lineHeight))} lines`);
+      if (name.startsWith("label ")) {
+        const lb = el.querySelector(".yc-lb");
+        const text = lb.firstChild;
+        const r = document.createRange();
+        let top;
+        for (let i = 0; text && i < text.data.length; i++) {
+          r.setStart(text, i);
+          r.setEnd(text, i + 1);
+          const t = r.getBoundingClientRect().top;
+          if (top !== undefined && t > top + 2 && text.data[i - 1] !== " ") failures.push(`${l} probe ${name}: the label breaks inside a word, after ${JSON.stringify(text.data.slice(0, i))}`);
+          top = t;
+        }
+      }
+      if (name === "header sub 300") { const sb = el.querySelector(".yc-sb"); if (sb.getClientRects().length && sb.scrollWidth > sb.clientWidth + 1) failures.push(`${l} probe ${name}: the sub is squeezed to ${sb.clientWidth}px`); }
+      if (name === "header foot 154") {
+        const c = el.querySelector(".yc-cnt-corner")?.getBoundingClientRect(), f = el.querySelector(".yc-w-ft")?.getBoundingClientRect();
+        if (c && f && c.top < f.bottom && c.bottom > f.top && c.left < f.right && c.right > f.left) failures.push(`${l} probe ${name}: the corner's count stands on the foot`);
+      }
+      if (["two figures", "display beside a figure", "figure under a list"].includes(name) && [...el.querySelectorAll(":scope .yc-view > .yc-r-body")].some((b) => b.textContent.endsWith("…") && b.getBoundingClientRect().height < 30)) failures.push(`${l} probe ${name}: the text under them gave up a line while they could shrink`);
+      if ((name.includes("beside a ring") || name === "figure of one line") && el.querySelector(".yc-r-figure").style.fontSize) failures.push(`${l} probe ${name}: the figure shrank to ${el.querySelector(".yc-r-figure").style.fontSize} for no room`);
+      if (name.startsWith("count ") && !el.querySelector('[data-priority="low"]')?.getClientRects().length) failures.push(`${l} probe ${name}: its quiet line went`);
+      if (name === "low beside high" && ![...el.querySelectorAll(".yc-t")].some((t) => t.textContent === "Paid" && t.getClientRects().length)) failures.push(`${l} probe ${name}: the high "Paid" was hidden`);
+      if (name === "unseen low" && ![...el.querySelectorAll(".yc-t")].some((t) => t.textContent === "Up" && t.getClientRects().length)) failures.push(`${l} probe ${name}: a row not shown hid "Up" in the rows shown`);
+      if (name.startsWith("label ")) {
+        const lb = el.querySelector(".yc-lb");
+        if (lb.scrollHeight > lb.clientHeight + 1 && lb.title !== lb.textContent) failures.push(`${l} probe ${name}: the label is cut and has no title`);
+      }
+      if (name === "two columns, long name unseen" && getComputedStyle(el.querySelector(".yc-items")).gridTemplateColumns.split(" ").length !== 2) failures.push(`${l} probe ${name}: an item not shown took a column away`);
+      if (name === "rows not alike" && ![...el.querySelectorAll(".yc-t")].some((t) => t.textContent === "Paid" && t.getClientRects().length)) failures.push(`${l} probe ${name}: the high "Paid" was hidden`);
+      if (name.startsWith("names on a timeline")) for (const t of el.querySelectorAll(".yc-it .yc-r-title")) if (t.getClientRects().length && t.textContent.endsWith("…")) failures.push(`${l} probe ${name}: a name is cut to ${JSON.stringify(t.textContent)}`);
+      if (name.startsWith("sectioned lists")) {
+        const kickers = [...el.querySelectorAll(".yc-r-kicker")].filter((k) => k.getClientRects().length).map((k) => k.textContent);
+        const rows = [...el.querySelectorAll(".yc-it")].filter((i) => i.getClientRects().length);
+        if (rows.length === 0 || kickers.length !== rows.length) failures.push(`${l} probe ${name}: shows headings ${JSON.stringify(kickers)} with ${rows.length} row(s)`);
+      }
+      if (name === "payouts section 2x1") {
+        const kickers = [...el.querySelectorAll(".yc-r-kicker")].filter((k) => k.getClientRects().length).map((k) => k.textContent);
+        if (kickers.includes("Payouts")) failures.push(`${l} probe ${name}: bare "Payouts" heading stayed with no payout rows`);
+        if (![...el.querySelectorAll(".yc-r-meta")].some((t) => t.getClientRects().length && t.textContent.includes("pending"))) failures.push(`${l} probe ${name}: pending line was dropped`);
+      }
+      if (name === "board columns under figure 1x1") {
+        const outer = el.querySelector(".yc-view > .yc-list");
+        const shownOuter = outer ? [...outer.querySelectorAll(":scope > .yc-items > .yc-it")].filter((i) => !i.hidden) : [];
+        if (shownOuter.length !== 0) failures.push(`${l} probe ${name}: emptied outer items reopened (${shownOuter.length})`);
+        const cnt = el.querySelector("[data-count]:not([hidden])");
+        const more = outer?.querySelector(":scope > .yc-more");
+        const counted = cnt ? cnt.textContent : more?.textContent ?? "";
+        if (!/3/.test(counted)) failures.push(`${l} probe ${name}: expected 3 hidden columns counted, got ${JSON.stringify(counted)}`);
+      }
+      if (name === "high heading row 1x1" || name === "high badge heading row 1x1") {
+        const list = el.querySelector(".yc-list");
+        const shownRows = list ? [...list.querySelectorAll(":scope > .yc-items > .yc-it")].filter((i) => i.getClientRects().length).length : 0;
+        const alerts = [...el.querySelectorAll(".yc-r-kicker")].find((k) => k.textContent === "Alerts");
+        if (shownRows !== 0) failures.push(`${l} probe ${name}: expected 0 rows drawn to test high-priority heading row, got ${shownRows}`);
+        if (!alerts?.getClientRects().length) failures.push(`${l} probe ${name}: high-priority heading row was hidden`);
+      }
+      if (name.startsWith("board columns")) {
+        const cols = [...el.querySelectorAll(":scope > .yc-w-bd > .yc-view > .yc-items > .yc-it")].filter((i) => i.getClientRects().length);
+        for (const c of cols) {
+          const shownCards = [...c.querySelectorAll(".yc-list .yc-it")].filter((i) => i.getClientRects().length).length;
+          if (shownCards === 0) failures.push(`${l} probe ${name}: column ${JSON.stringify(c.querySelector(".yc-r-kicker")?.textContent)} shows a bare heading with no cards`);
+        }
+        if (name === "board columns 2x1" && cols.length !== 3) failures.push(`${l} probe ${name}: only ${cols.length} of 3 columns shown`);
+        if (name === "board columns 1x1" && cols.length === 0) failures.push(`${l} probe ${name}: no column shown`);
+      }
+      if (name.startsWith("big figure beside words")) {
+        const fig = el.querySelector(".yc-r-figure");
+        if (!fig || !fig.getClientRects().length) failures.push(`${l} probe ${name}: the big figure was dropped while its words stayed`);
+      }
+      if (name.startsWith("header count ")) {
+        const lb = el.querySelector(".yc-lb");
+        if (lb?.classList.contains("yc-lb-wrap")) failures.push(`${l} probe ${name}: label ${JSON.stringify(lb.textContent)} wrapped onto two lines beside the count chip`);
+      }
+      if (name === "timeline long title 1x1") {
+        const r = document.createRange();
+        for (const t of el.querySelectorAll(".yc-it .yc-r-title")) {
+          const text = t.firstChild;
+          if (!t.getClientRects().length || !text || text.nodeType !== 3) continue;
+          for (const m of text.data.matchAll(/\S+/g)) {
+            r.setStart(text, m.index);
+            r.setEnd(text, m.index + m[0].length);
+            const tops = new Set([...r.getClientRects()].filter((b) => b.width > 0).map((b) => Math.round(b.top)));
+            if (tops.size > 1) failures.push(`${l} probe ${name}: ${JSON.stringify(m[0])} splits mid-word`);
+          }
+        }
+      }
+      if (name.startsWith("bars midnight")) {
+        const shownLb = [...el.querySelectorAll(".yc-bars-lb span")].filter((s) => !s.hidden && s.getClientRects().length).map((s) => s.textContent);
+        if (shownLb.length < 3) failures.push(`${l} probe ${name}: too few labels (${JSON.stringify(shownLb)})`);
+        if (shownLb.some((s) => /:00$/.test(s))) failures.push(`${l} probe ${name}: whole-hour label kept :00 in ${JSON.stringify(shownLb)}`);
+        const withDay = shownLb.filter((s) => /^[A-Za-z]/.test(s));
+        if (withDay.length !== 1) failures.push(`${l} probe ${name}: expected 1 day-change label, got ${JSON.stringify(shownLb)}`);
+        if (/^[A-Za-z]/.test(shownLb[0] ?? "")) failures.push(`${l} probe ${name}: first label should be an hour, got ${JSON.stringify(shownLb)}`);
+      }
+    }
+  }
+  for (const l of ["glass", "paper"]) {
+    host.className = `look-${l}`;
+    for (const [what, make] of [["a light favicon", () => { const i = new Image(); i.src = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="none" stroke="#e8eef8" stroke-width="2"/></svg>'); return i; }],
+      ["a letter", () => { const s = document.createElement("span"); s.textContent = "W"; return s; }]]) {
+      const cell = document.createElement("div");
+      cell.style.cssText = "width:200px;height:186px;position:relative";
+      host.replaceChildren(cell);
+      const el = renderWidget({ type: "text", role: "figure", parts: [v(7, "number")] }, cell, { label: "Weather", mark: make() }, OPTIONS);
+      const chip = el.querySelector(".yc-mark");
+      const rgba = (c) => (c.match(/[\d.]+/g) ?? []).map(Number);
+      const [r, g, b, a = 1] = rgba(getComputedStyle(chip).backgroundColor);
+      if (a < 1 || 0.2126 * r + 0.7152 * g + 0.0722 * b < 230) failures.push(`${l} probe mark, ${what}: its chip is ${getComputedStyle(chip).backgroundColor}`);
+      const icon = chip.firstElementChild.getBoundingClientRect(), c = chip.getBoundingClientRect();
+      if (what === "a light favicon" && (icon.width > c.width - 4 || icon.height > c.height - 4)) failures.push(`${l} probe mark, ${what}: the icon has no room around it on its chip`);
+      const [ir, ig, ib] = rgba(getComputedStyle(chip.firstElementChild).color);
+      if (what === "a letter" && 0.2126 * ir + 0.7152 * ig + 0.0722 * ib > 100) failures.push(`${l} probe mark, ${what}: its letter is ${getComputedStyle(chip.firstElementChild).color} on the chip`);
+      for (const why of measure(el)) failures.push(`${l} probe mark, ${what}: ${why}`);
+    }
+  }
+  for (const l of ["glass", "paper"]) {
+    host.className = `look-${l}`;
+    const cell = document.createElement("div");
+    cell.style.cssText = "width:150px;height:170px;position:relative";
+    host.replaceChildren(cell);
+    const word = "Kerstvakantie";
+    const el = renderWidget({ type: "timeline", fill: true, total: 1, items: [{ time: { as: "time", value: "2026-12-19" }, block: { type: "text", role: "title", lines: 2, parts: [v(word)] } }] }, cell, { label: "Holidays" }, { ...OPTIONS, lang: "nl-NL" });
+    const t = el.querySelector(".yc-r-title");
+    const text = t?.firstChild;
+    let at = -1;
+    if (text && text.nodeType === 3) {
+      const r = document.createRange();
+      // The first character left of the one before it starts the next line (a range's top at a break is the line before's).
+      const left = (i) => { r.setStart(text, i); r.setEnd(text, i + 1); return r.getBoundingClientRect().left; };
+      for (let i = 1; i < word.length; i++) if (left(i) < left(i - 1)) { at = i; break; }
+    }
+    if (el.lang !== "nl-NL" || ![5, 7, 10].includes(at)) failures.push(`${l} probe long word: ${JSON.stringify(word)} breaks after ${at} characters, in ${JSON.stringify(el.lang)}`);
+    for (const why of measure(el)) failures.push(`${l} probe long word: ${why}`);
+  }
+  const oneLine = (n) => { const before = n.style.cssText; n.style.width = "max-content"; n.style.maxWidth = "none"; n.style.flex = "none"; const need = parseFloat(getComputedStyle(n).width); n.style.cssText = before; return need; };
+  for (const l of ["glass", "paper"]) {
+    host.className = `look-${l}`;
+    const cuts = [];
+    for (let w = 190; w <= 230; w += 0.25) {
+      const cell = document.createElement("div");
+      cell.className = "as-client";
+      cell.style.cssText = `width:${w}px;height:170px;position:relative`;
+      host.replaceChildren(cell);
+      const el = renderWidget({ type: "text", role: "figure", parts: [v(1.94, "number")] }, cell, { label: "Euro95", fresh: "5 min ago", mark: mark("figure") }, OPTIONS);
+      const [lb, fr] = [el.querySelector(".yc-lb"), el.querySelector(".yc-fr")];
+      if (oneLine(lb) > parseFloat(getComputedStyle(lb).width) + 0.01) cuts.push(`${w}px${fr.hidden ? "" : " beside its age"}`);
+    }
+    if (cuts.length) failures.push(`${l} probe header a part of a pixel too narrow: "Euro95" is cut on cards of ${cuts.slice(0, 4).join(", ")}${cuts.length > 4 ? ` and ${cuts.length - 4} more` : ""}`);
+  }
+  for (const l of ["glass", "paper"]) {
+    host.className = `look-${l}`;
+    const cuts = [];
+    for (let w = 150; w <= 175; w += 0.25) {
+      const cell = document.createElement("div");
+      cell.style.cssText = `width:${w}px;height:186px;position:relative`;
+      host.replaceChildren(cell);
+      const el = renderWidget({ type: "table", total: 3, columns: [{ header: "Station" }, { header: "Price" }, { header: "Change" }], rows: [["Tango", 1.919, -0.02], ["Shell", 2.049, 0.01], ["Esso", 1.989, 0]].map(([n, e, d]) => ({ cells: [{ as: "text", value: n }, { as: "amount", value: e, currency: "EUR" }, { as: "number", value: d }], tones: [null, null, null] })) }, cell, { label: "Euro95" }, OPTIONS);
+      const columns = new Set([...el.querySelectorAll(".yc-th > .yc-td")].filter((c) => c.getClientRects().length).map((c) => c.dataset.col));
+      const cut = [...el.querySelectorAll(".yc-td")].find((c) => c.getClientRects().length && c.dataset.col !== "0" && oneLine(c) > parseFloat(getComputedStyle(c).width) + 0.01);
+      if (cut && columns.size > 1) cuts.push(`${w}px (${JSON.stringify(cut.textContent)})`);
+    }
+    if (cuts.length) failures.push(`${l} probe table a part of a pixel too narrow: a value is cut while a column could go, on cards of ${cuts.slice(0, 4).join(", ")}${cuts.length > 4 ? ` and ${cuts.length - 4} more` : ""}`);
+  }
+  host.className = "look-glass";
+  const fixed = document.createElement("div");
+  fixed.style.cssText = "width:300px;height:200px;position:relative";
+  host.replaceChildren(fixed);
+  renderView({ type: "repeat", fill: true, total: 8, items: [...Array(8).keys()].map(row) }, fixed, OPTIONS);
+  fit(fixed, OPTIONS);
+  const rows = [...fixed.querySelectorAll(".yc-it")].filter((i) => i.getClientRects().length > 0).length;
+  if (rows < 3) failures.push(`probe fixed host: ${rows} rows shown in 200px`);
+  for (const l of ["glass", "paper"]) for (const [what, list] of [["posts", posts], ["mails", mails.children[1]]]) {
+    host.className = `look-${l}`;
+    const tall = document.createElement("div");
+    tall.style.cssText = "width:358px;height:2000px;position:relative";
+    host.replaceChildren(tall);
+    const drawnTall = renderView({ ...list, fill: false }, tall, OPTIONS);
+    const first = drawnTall.querySelector(".yc-it");
+    const rowH = first.getBoundingClientRect().height + (first.nextElementSibling ? first.nextElementSibling.getBoundingClientRect().top - first.getBoundingClientRect().bottom : 0);
+    const h = document.createElement("div");
+    h.style.cssText = `width:358px;height:${Math.round(rowH * 1.5)}px;position:relative`;
+    host.replaceChildren(h);
+    fit(renderView(list, h, OPTIONS), OPTIONS);
+    const shown = [...h.querySelectorAll(".yc-it")].filter((i) => i.getClientRects().length > 0);
+    const more = h.querySelector(".yc-more");
+    const said = more && more.getClientRects().length ? Number((more.textContent.match(/\d+/) ?? ["NaN"])[0]) : NaN;
+    if (shown.length !== 1 || shown[0].dataset.compact !== undefined || said !== list.total - 1) failures.push(`${l} probe one and a half rows of ${what}: ${shown.length} row(s) shown${shown.some((i) => i.dataset.compact !== undefined) ? ", one compact" : ""}, the more line says ${said}`);
+  }
+  for (const [what, fill, pad] of [["100px", false, 0], ["100px, filling", true, 0], ["with padding", true, 16]]) {
+    const h = document.createElement("div");
+    h.style.cssText = `width:300px;height:${pad ? 200 : 100}px;position:relative;box-sizing:border-box;padding:${pad}px`;
+    host.replaceChildren(h);
+    const root = renderView({ type: "repeat", fill, total: 8, items: [...Array(8).keys()].map(row) }, h, OPTIONS);
+    fit(pad ? h : root, OPTIONS);
+    const inner = h.getBoundingClientRect().bottom - pad;
+    const past = Math.max(...[...h.querySelectorAll("*")].filter((n) => n.getClientRects().length && !n.closest("[hidden]")).map((n) => n.getBoundingClientRect().bottom)) - inner;
+    if (past > 1) failures.push(`probe fixed host ${what}: the view runs ${past.toFixed(1)}px past it`);
+  }
+  const out = document.getElementById("verdict");
+  out.textContent = JSON.stringify({ drawn, failures });
+  out.hidden = false;
+} else if (q.get("sheet")) {
+  const n = q.get("sheet");
+  const f = frame(false);
+  f.querySelector(".top").remove();
+  const sheet = document.createElement("div");
+  sheet.className = "sheet";
+  f.append(sheet);
+  for (const [name, w, h, col, row] of [["Small 1×1", 1, 1, 1, 1], ["Wide 2×1", 2, 1, 2, 1], ["Tall 1×2", 1, 2, 4, 1], ["Square 2×2", 2, 2, 5, 1], ["Column 1×3", 1, 3, 1, 2], ["Large 3×2", 3, 2, 2, 3]]) {
+    const c = document.createElement("div");
+    c.className = "cell";
+    c.style.gridColumn = `${col} / span ${w}`;
+    c.style.gridRow = `${row} / span ${h}`;
+    const lbl = document.createElement("div"); lbl.className = "lbl"; lbl.textContent = name;
+    sheet.append(c);
+    widget(n, c);
+    c.append(lbl);
+  }
+} else if (q.get("size")) {
+  const [w, h] = q.get("size").split("x").map(Number);
+  const [W, H] = px(w, h);
+  document.body.className = `look-${look}`;
+  document.body.style.cssText = `display:flex;flex-wrap:wrap;gap:16px;padding:16px;background:${look === "paper" ? "#F8EBB8" : "#2a3140"}`;
+  for (const n of NAMES) { const c = document.createElement("div"); c.style.cssText = `width:${W}px;height:${H}px;position:relative`; document.body.append(c); widget(n, c); }
+} else {
+  const phone = q.get("f") === "6";
+  const f = frame(phone);
+  const grid = document.createElement("div");
+  grid.className = "grid";
+  f.append(grid);
+  const places = phone
+    ? [["note", "1 / 3", "1"], ["people", "1 / 3", "2 / 4"], ["forecast", "1", "4"], ["figure", "2", "4"], ["feed", "1", "5 / 7"], ["checklist", "2", "5"], ["status", "2", "6"]]
+    : [["note", "1 / 4", "1"], ["people", "4 / 6", "1 / 3"], ["forecast", "6", "1"], ["morning", "1 / 3", "2"], ["status", "3", "2 / 4"], ["feed", "6", "2 / 4"], ["timeline", "1 / 3", "3 / 5"], ["media", "4 / 6", "3 / 5"], ["figure", "3", "4"], ["checklist", "6", "4"]];
+  for (const [n, col, row] of places.map(([n, c, r]) => place(grid, n, c, r))) widget(n, col);
+}
+
+function measure(w) {
+  const asking = [...w.querySelectorAll(".yc-ask")].some((a) => a.getClientRects().length > 0);
+  const wrong = fitFindings(w).filter((f) => !(asking && f.endsWith("draws none")));
+  const box = w.getBoundingClientRect();
+  const visible = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
+  for (const e of w.querySelectorAll("*")) {
+    if (!visible(e)) continue;
+    const r = e.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) continue;
+    if (r.left < box.left - 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.bottom > box.bottom + 1) { wrong.push(`${e.className || e.tagName} runs past the widget`); break; }
+  }
+  let header = 0;
+  let emptied = false;
+  for (const l of w.querySelectorAll(".yc-list")) {
+    if (l.parentElement?.closest(".yc-it[hidden]")) continue;
+    if (!visible(l)) { header += Number(l.dataset.total); if (Number(l.dataset.total) > 0) emptied = true; continue; }
+    const items = [...l.querySelectorAll(":scope > .yc-items > .yc-it")];
+    const shown = items.filter(visible);
+    if (shown.length === 0 && items.length > 0) emptied = true;
+    const lr = l.getBoundingClientRect();
+    for (const it of shown) { const r = it.getBoundingClientRect(); if (r.bottom > lr.bottom + 1 || r.top < lr.top - 1) wrong.push("an item is cut"); }
+    for (const it of shown) if (![...it.querySelectorAll("*")].some((n) => visible(n) && n.getBoundingClientRect().height > 0 && !n.matches(".yc-row, .yc-col"))) wrong.push("an item shows nothing");
+    const hidden = Number(l.dataset.total) - shown.length;
+    const more = l.querySelector(":scope > .yc-more");
+    if (more && visible(more)) {
+      const n = Number((more.textContent.match(/\d+/) ?? ["NaN"])[0]);
+      if (n !== hidden) wrong.push(`the more line says ${n}, and ${hidden} are not shown`);
+    } else if (hidden > 0) header += hidden;
+    if (items.length === 0 && Number(l.dataset.total) === 0 && !l.querySelector(".yc-empty")) wrong.push("an empty list says nothing");
+  }
+  const count = w.querySelector("[data-count]");
+  const said = count && !count.hidden ? Number(count.textContent.replace(/\D/g, "")) : 0;
+  if (said !== header) wrong.push(`the header counts ${said}, and ${header} are not shown or counted`);
+  for (const t of w.querySelectorAll(".yc-t, .yc-ask-t, .yc-rail, .yc-lb, .yc-sb, .yc-bars-lb span")) {
+    if (!visible(t) || t.clientHeight === 0) continue;
+    const table = t.closest(".yc-table");
+    if (table && t.matches(".yc-td") && t.dataset.col === [...table.querySelectorAll(".yc-th > .yc-td")].find(visible)?.dataset.col && t.clientWidth >= 96) continue;
+    const titled = t.matches(".yc-lb") && t.title === t.textContent;
+    if (textCut(t) && !titled) wrong.push(`a text is cut mid-line: ${JSON.stringify(t.textContent.slice(0, 30))}`);
+    if (t.scrollWidth > t.clientWidth + 1 && !titled) wrong.push(`a text is cut at its side: ${JSON.stringify(t.textContent.slice(0, 30))}`);
+  }
+  for (const e of w.querySelectorAll("*")) {
+    if (!visible(e)) continue;
+    const cs = getComputedStyle(e);
+    const o = cs.outlineStyle !== "none" ? parseFloat(cs.outlineWidth) + parseFloat(cs.outlineOffset) : 0;
+    const reach = [o, o, o, o];
+    for (const shadow of cs.boxShadow === "none" ? [] : cs.boxShadow.split(/,(?![^(]*\))/)) {
+      if (shadow.includes("inset")) continue;
+      const [x = 0, y = 0, blur = 0, spread = 0] = [...shadow.matchAll(/(-?[\d.]+)px/g)].map((m) => Number(m[1]));
+      [-x, x, -y, y].forEach((d, i) => { reach[i] = Math.max(reach[i], blur + spread + d); });
+    }
+    if (Math.max(...reach) <= 0.5) continue;
+    const r = e.getBoundingClientRect();
+    for (let a = e.parentElement; a && a !== w.parentElement; a = a.parentElement) {
+      if (getComputedStyle(a).overflow === "visible") continue;
+      const b = a.getBoundingClientRect();
+      if (r.left - reach[0] < b.left - 0.5 || r.right + reach[1] > b.right + 0.5 || r.top - reach[2] < b.top - 0.5 || r.bottom + reach[3] > b.bottom + 0.5) { wrong.push(`the edge of ${e.className} is cut by ${a.className}`); break; }
+    }
+  }
+  for (const t of w.querySelectorAll(".yc-clamp")) {
+    if (!visible(t)) continue;
+    const bottom = t.getBoundingClientRect().bottom;
+    const slack = 0.3 * parseFloat(getComputedStyle(t).lineHeight);
+    const words = document.createRange();
+    words.selectNodeContents(t);
+    if ([...words.getClientRects()].some((r) => r.top < bottom - slack && r.bottom > bottom + slack)) wrong.push(`a text is cut through a line: ${JSON.stringify(t.textContent.slice(0, 30))}`);
+  }
+  for (const t of w.querySelectorAll(".yc-r-figure, .yc-r-display")) {
+    if (!visible(t)) continue;
+    if (t.textContent.endsWith("…")) wrong.push(`a ${t.classList.contains("yc-r-figure") ? "figure" : "display line"} is cut: ${JSON.stringify(t.textContent)}`);
+    const words = document.createRange();
+    words.selectNodeContents(t);
+    if (t.classList.contains("yc-r-figure") && words.getBoundingClientRect().height > parseFloat(getComputedStyle(t).fontSize) * 1.6) wrong.push(`a figure wraps: ${JSON.stringify(t.textContent)}`);
+  }
+  for (const t of w.querySelectorAll('.yc-r-title[data-whole]:not([data-lines="1"])')) {
+    if (visible(t) && t.textContent.trim().split(/\s+/).length === 1 && t.dataset.whole.trim().split(/\s+/).length > 1) wrong.push(`a title is cut to one word: ${JSON.stringify(t.textContent)}`);
+  }
+  for (const t of w.querySelectorAll(".yc-r-meta, .yc-r-body")) {
+    if (!visible(t) || t.closest(".yc-ask") || t.dataset.whole || t.getBoundingClientRect().width < 150) continue;
+    const text = t.firstChild;
+    if (!text || text.nodeType !== 3 || !/\s/.test(text.data.trim())) continue;
+    const lineHeight = parseFloat(getComputedStyle(t).lineHeight);
+    if (t.getBoundingClientRect().height < lineHeight * 1.5) continue;
+    const words = text.data.trimEnd();
+    const lastStart = words.lastIndexOf(" ") + 1;
+    const range = document.createRange();
+    range.setStart(text, lastStart);
+    range.setEnd(text, words.length);
+    const last = range.getBoundingClientRect();
+    range.setStart(text, Math.max(0, words.lastIndexOf(" ", lastStart - 2) + 1));
+    range.setEnd(text, lastStart - 1);
+    const before = range.getBoundingClientRect();
+    if (Math.abs(last.top - before.top) > 2) wrong.push(`a word stands alone on its line: ${JSON.stringify(words.slice(lastStart))}`);
+  }
+  const role = (t) => [...t.classList].find((c) => c.startsWith("yc-r-"));
+  const linesOf = (t) => {
+    // By its words' boxes, as a stretched box is taller than its lines.
+    const r = document.createRange();
+    r.selectNodeContents(t);
+    const half = (parseFloat(getComputedStyle(t).lineHeight) || 17) / 2;
+    let n = 0, last = -Infinity;
+    for (const b of [...r.getClientRects()].filter((b) => b.width > 0).sort((a, b) => a.top - b.top)) if (b.top > last + half) { n++; last = b.top; }
+    return n;
+  };
+  for (const it of w.querySelectorAll(".yc-it[data-compact]")) {
+    if (!visible(it)) continue;
+    for (const t of it.querySelectorAll(".yc-t[data-whole]")) {
+      if (!visible(t)) continue;
+      const path = [];
+      for (let at = t; at !== it; at = at.parentElement) path.unshift([...at.parentElement.children].indexOf(at));
+      for (const other of it.parentElement.children) {
+        if (other === it || other.dataset.compact !== undefined || !visible(other)) continue;
+        const twin = path.reduce((at, i) => at?.children[i], other);
+        if (twin && visible(twin) && role(twin) === role(t) && linesOf(twin) > linesOf(t)) { wrong.push(`a text is cut to ${linesOf(t)} line(s) in a compact row and draws ${linesOf(twin)} in another: ${JSON.stringify(t.textContent.slice(0, 30))}`); break; }
+      }
+    }
+  }
+  for (const l of w.querySelectorAll(".yc-list")) {
+    const shown = [...l.querySelectorAll(":scope > .yc-items > .yc-it")].filter(visible);
+    if (shown.length > 1 && shown.some((i) => i.dataset.compact !== undefined)) wrong.push("a compact row beside a whole one");
+  }
+  for (const l of w.querySelectorAll(".yc-list.yc-fill")) {
+    if (!visible(l)) continue;
+    const next = [...l.querySelectorAll(":scope > .yc-items > .yc-it")].find((i) => i.hidden);
+    if (!next) continue;
+    next.hidden = false;
+    const room = l.scrollHeight <= l.clientHeight + 1 && w.getBoundingClientRect().bottom >= [...w.querySelectorAll("*")].filter(visible).reduce((m, e) => Math.max(m, e.getBoundingClientRect().bottom), 0) - 1;
+    next.hidden = true;
+    if (room) wrong.push("one more item would fit");
+  }
+  for (const lb of w.querySelectorAll(".yc-bars-lb")) {
+    const r = [...lb.children].filter(visible).map((s) => s.getBoundingClientRect());
+    for (let i = 1; i < r.length; i++) if (r[i].left < r[i - 1].right + 2) wrong.push("labels under bars touch");
+  }
+  for (const row of w.querySelectorAll(".yc-bars")) {
+    const zero = row.querySelector(".yc-bars-zero");
+    if (!zero || !visible(row)) continue;
+    const z = zero.getBoundingClientRect().top + 0.5, box = row.getBoundingClientRect();
+    for (const b of row.querySelectorAll("i")) {
+      const r = b.getBoundingClientRect();
+      if (b.dataset.neg !== undefined ? Math.abs(r.top - z) > 1.5 : Math.abs(r.bottom - z) > 1.5) wrong.push("a bar does not grow from the zero line");
+      if (r.top < box.top - 1 || r.bottom > box.bottom + 1) wrong.push("a bar runs out of its chart");
+    }
+  }
+  if (emptied) for (const n of w.querySelectorAll('[data-priority="low"]')) if (visible(n) && !n.closest(".yc-it")) wrong.push("a low block stayed while a list showed none");
+  return [...new Set(wrong)];
+}
+</script>
+</body></html>

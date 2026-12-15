@@ -1,0 +1,18 @@
+{
+  "id": "earthquakes",
+  "name": "Earthquakes",
+  "category": "weather",
+  "kind": "open",
+  "countries": ["NL", "BE", "DE"],
+  "operationOrigins": [
+    "https://www.seismicportal.eu"
+  ],
+  "credit": {
+    "text": "Credit: EMSC-CSEM SeismicPortal, https://www.seismicportal.eu",
+    "licence": "https://creativecommons.org/licenses/by/4.0/"
+  },
+  "pacing": {
+    "minIntervalMs": 2000,
+    "minRefetchMs": 300000
+  }
+}

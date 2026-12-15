@@ -1,0 +1,14 @@
+{ "steps": [
+    { "id": "fuel", "account": "<the fuel prices' account>", "operation": "prices.days", "input": { "fuel": "A047220", "days": 14 } },
+    { "id": "line", "list": {
+        "from": [{ "$from": "fuel", "items": "days" }],
+        "orderBy": { "field": "day", "dir": "asc" },
+        "limit": 14 } }
+  ],
+  "tile": { "label": "Euro95", "sub": "national average",
+    "view": { "type": "col", "gap": "sm",
+      "children": [{ "type": "text", "role": "figure",
+          "value": { "$from": "line", "path": "items", "as": "amount", "currency": "EUR", "last": "price" } },
+        { "type": "text", "role": "meta", "value": "per litre", "lines": 2 },
+        { "type": "spark", "items": { "$from": "line", "path": "items" },
+          "value": { "$item": "price", "as": "amount", "currency": "EUR" }, "grow": true }] } } }
