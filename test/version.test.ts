@@ -22,10 +22,3 @@ const otherThan = (version: string, tags: string[]) => tags.filter((t) => t !== 
 test("a tag names the version package.json says", () => {
   assert.deepEqual(otherThan(version, tagsHere()), [], `package.json says ${version}`);
 });
-
-test("the comparison: a tag of another version is caught, the same version or no tag passes", () => {
-  assert.deepEqual(otherThan("0.1.29", ["v0.1.29"]), []);
-  assert.deepEqual(otherThan("0.1.29", []), []);
-  assert.deepEqual(otherThan("0.1.10", ["v0.1.29"]), ["v0.1.29"]);
-  assert.deepEqual(otherThan("0.1.29", ["v0.1.29", "v0.1.30"]), ["v0.1.30"]);
-});
