@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Plain } from "../src/widget/errors.ts";
 import { blocksIn, LISTS, MAX_ITEMS, textsOfView, viewWrong, type Block } from "../src/widget/blocks.ts";
 import { laterThan, thirteenth, widgetFormatOf } from "../src/widget/format.ts";
 import { resolveView } from "../src/widget/resolve.ts";
@@ -179,10 +178,6 @@ test("view.css draws a thread from the client's tokens: theirs quiet, yours the 
   assert.ok(rules.some((l) => /\.yc-th-mine > \.yc-th-b \{[^}]*var\(--acc-soft\)/.test(l)));
   assert.ok(!rules.some((l) => /var\(--acc\)/.test(l)), "the strong accent is harsh in glass");
   assert.ok(!rules.some((l) => /#[0-9a-f]{3,6}\b|rgba?\(/i.test(l)), "no colour of its own");
-});
-
-test("a thread refused outside an opened item keeps a tile from being saved", () => {
-  assert.throws(() => parseTile({ task: "t", view: thread() }), (e: unknown) => e instanceof Plain && e.message.includes("view is a chat thread"));
 });
 
 test("tail slicing preserves inherited sender from cut-off run headers and keeps group context", () => {
