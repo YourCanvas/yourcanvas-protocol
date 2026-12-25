@@ -5,15 +5,16 @@ import { test } from "node:test";
 import { generated } from "../tools/types.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
+const types = generated();
 
 test("the types in src/contracts/ are current with the contracts", async () => {
-  for (const [file, text] of await generated()) {
+  for (const [file, text] of await types) {
     assert.equal(readFileSync(path.join(root, "src", "contracts", file), "utf8"), text, `src/contracts/${file} is not current: run pnpm types`);
   }
 });
 
 test("the generated types declare each definition once: no numbered copy, and another contract's type is imported, not written out again", async () => {
-  const files = await generated();
+  const files = await types;
   for (const [file, text] of files) {
     const names = new Set([...text.matchAll(/^export (?:interface|type) (\w+)/gm)].map((m) => m[1]!));
     const copies = [...names].filter((name) => /\d$/.test(name) && names.has(name.replace(/\d+$/, "")));

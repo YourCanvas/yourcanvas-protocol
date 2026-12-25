@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, generateKeyPairSync } from "node:crypto";
+import { createHash, generateKeyPairSync, hash } from "node:crypto";
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -12,9 +12,15 @@ import { makeMap, MapRefused, MAX_MAP_JSON, readMap, sync, type SyncMap } from "
 const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
 const listed = (bytes: Buffer, name = "app.ycmap.zst") => ({ name, size: bytes.length, sha256: sha(bytes) });
 
+const noises = new Map<string, Buffer>();
+
 function noise(seed: string, size: number): Buffer {
+  const id = `${seed}:${size}`;
+  const made = noises.get(id);
+  if (made) return made;
   const out = Buffer.alloc(size);
-  for (let at = 0, i = 0; at < size; i++) at += createHash("sha256").update(`${seed}:${i}`).digest().copy(out, at);
+  for (let at = 0, i = 0; at < size; i++) at += hash("sha256", `${seed}:${i}`, "buffer").copy(out, at);
+  noises.set(id, out);
   return out;
 }
 
