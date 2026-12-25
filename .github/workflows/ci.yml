@@ -2,6 +2,8 @@ name: ci
 
 on:
   push:
+    branches: [main]
+    tags: ["v*"]
   pull_request:
 
 permissions: {}
@@ -38,6 +40,8 @@ jobs:
         working-directory: repo
       - run: pnpm test
         working-directory: repo
+        env:
+          NODE_COMPILE_CACHE: ${{ runner.temp }}/compile-cache
       - name: pnpm build, and dist/ is what is committed
         working-directory: repo
         run: |
